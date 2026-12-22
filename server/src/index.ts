@@ -1,0 +1,199 @@
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import cors from "cors";
+import express, { type Request, type Response } from "express";
+import { z } from "zod";
+import { runGenieAgent } from "./agent/genie.js";
+import { getAllowedOrigins, getLlmMode, getPublicBaseUrl } from "./lib/config.js";
+import { store } from "./lib/store.js";
+import { createApiRouter } from "./routes/api.js";
+import {
+  MCP_TOOL_CATALOG,
+  handleMcpMethodNotAllowed,
+  handleMcpPost,
+} from "./mcp/server.js";
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+export function createApp() {
+  const app = express();
+
+  // Reflecting every Origin while allowing credentials would let any site read
+  // authenticated responses. Allow an explicit allowlist, plus localhost/same-origin
+  // defaults so local development and the built SPA keep working out of the box.
+  const allowedOrigins = getAllowedOrigins();
+  const sameOrigin = getPublicBaseUrl();
+  app.use(
+    cors({
+      origin: (origin, callback) => {
+        // Non-browser clients (curl, MCP SDK, health probes) send no Origin.
+        if (!origin) return callback(null, true);
+        if (allowedOrigins) return callback(null, allowedOrigins.includes(origin));
+        const isLocalDev = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
+        return callback(null, origin === sameOrigin || isLocalDev);
+      },
+      credentials: true,
+      allowedHeaders: [
+        "Content-Type",
+        "Authorization",
+        "x-twiggy-token",
+        "x-user-id",
+        "mcp-session-id",
+      ],
+      exposedHeaders: ["mcp-session-id"],
+    })
+  );
+  app.use(express.json({ limit: "1mb" }));
+
+  // Health probe for Render/Railway/Docker
+  app.get("/health", (_req: Request, res: Response) => {
+    res.json({
+      status: "ok",
+      service: "twiggy-genie",
+      version: "1.0.0",
+      restaurants: store.restaurants.length,
+      dishes: store.dishes.length,
+      mcp_endpoint: "/mcp",
+      mcp_tools: MCP_TOOL_CATALOG.length,
+      llm_mode: getLlmMode(),
+      timestamp: new Date().toISOString(),
+    });
+  });
+
+  // Public MCP tool catalog metadata for UI Inspector
+  app.get("/api/mcp/tools", (_req: Request, res: Response) => {
+    res.json({
+      name: "twiggy-genie-mcp",
+      transport: "Streamable HTTP",
+      endpoint: "/mcp",
+      tools: MCP_TOOL_CATALOG,
+    });
+  });
+
+  // Twiggy Commerce REST API
+  app.use("/api", createApiRouter());
+
+  // Genie Web Agent streaming SSE endpoint (calls /mcp over Streamable HTTP!)
+  app.post("/api/chat", async (req: Request, res: Response) => {
+    const schema = z.object({
+      message: z.string().min(1).max(1000),
+      user_id: z.string().optional(),
+      history: z
+        .array(
+          z.object({
+            role: z.enum(["user", "assistant"]),
+            content: z.string(),
+          })
+        )
+        .max(20)
+        .optional(),
+      last_dish_ids: z.array(z.string()).max(20).optional(),
+    });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.flatten() });
+      return;
+    }
+
+    const userHeader = req.headers["x-user-id"];
+    const targetUserId =
+      parsed.data.user_id ??
+      (typeof userHeader === "string" ? userHeader : undefined) ??
+      "u_aarav";
+    const user = store.getUser(targetUserId) ?? store.getUser("u_aarav")!;
+
+    // Set SSE headers
+    res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
+    res.setHeader("Cache-Control", "no-cache, no-transform");
+    res.setHeader("Connection", "keep-alive");
+    res.flushHeaders?.();
+
+    const port = Number(process.env.PORT || 3000);
+    const actualPort = req.socket.localPort || port;
+    const localMcpUrl = `http://127.0.0.1:${actualPort}/mcp`;
+
+    const sendEvent = (type: string, data: unknown) => {
+      res.write(`event: ${type}\n`);
+      res.write(`data: ${JSON.stringify(data)}\n\n`);
+    };
+
+    try {
+      await runGenieAgent(
+        user,
+        parsed.data.message,
+        localMcpUrl,
+        (evt) => {
+          sendEvent(evt.type, evt.data);
+        },
+        {
+          history: parsed.data.history,
+          last_dish_ids: parsed.data.last_dish_ids,
+        }
+      );
+    } catch (err) {
+      sendEvent("error", {
+        message: err instanceof Error ? err.message : "Agent execution error",
+      });
+    } finally {
+      res.end();
+    }
+  });
+
+  // Remote Twiggy MCP Server (Streamable HTTP, per-user authenticated)
+  app.post("/mcp", handleMcpPost);
+  app.get("/mcp", handleMcpMethodNotAllowed);
+  app.delete("/mcp", handleMcpMethodNotAllowed);
+
+  // Serve built React SPA in production
+  const webDistCandidates = [
+    path.resolve(__dirname, "../../web/dist"),
+    path.resolve(process.cwd(), "web/dist"),
+    path.resolve(process.cwd(), "../web/dist"),
+  ];
+  const webDist = webDistCandidates.find((d) =>
+    fs.existsSync(path.join(d, "index.html"))
+  );
+
+  if (webDist) {
+    app.use(express.static(webDist));
+    app.get("/{*splat}", (req: Request, res: Response) => {
+      if (req.path.startsWith("/api/") || req.path.startsWith("/mcp")) {
+        res.status(404).json({ error: "Not found" });
+        return;
+      }
+      res.sendFile(path.join(webDist, "index.html"));
+    });
+  } else {
+    app.get("/", (_req: Request, res: Response) => {
+      res.json({
+        name: "Twiggy Genie API & MCP Server",
+        mcp: "/mcp",
+        api: "/api/restaurants",
+        health: "/health",
+        note: "Web UI not built yet — run `npm run build` in repo root.",
+      });
+    });
+  }
+
+  return app;
+}
+
+const isMain =
+  process.argv[1] &&
+  path.resolve(process.argv[1]) === path.resolve(__filename);
+
+if (isMain) {
+  const port = Number(process.env.PORT || 3000);
+  const app = createApp();
+  app.listen(port, "0.0.0.0", () => {
+    console.log(`Twiggy Genie listening on http://localhost:${port}`);
+    console.log(`  Commerce API : http://localhost:${port}/api/restaurants`);
+    console.log(`  MCP Server   : http://localhost:${port}/mcp (Streamable HTTP)`);
+    console.log(`  Health check : http://localhost:${port}/health`);
+    console.log(
+      `  Dataset      : ${store.restaurants.length} restaurants, ${store.dishes.length} dishes (${store.restaurants.filter((r) => r.injection_detected).length} prompt injections neutralized)`
+    );
+  });
+}
