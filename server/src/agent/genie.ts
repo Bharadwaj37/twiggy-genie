@@ -470,7 +470,7 @@ export async function runGenieAgent(
   const parsed = parseUserIntent(userMessage, (cart?.item_count ?? 0) > 0);
   let reply = "";
 
-  // Check if user is introducing their name or asking what their name is
+  // Check if user is introducing themselves (e.g. "myself bharadwaj", "my name is ...")
   const NON_NAME_WORDS = new Set([
     "veg",
     "vegetarian",
@@ -496,7 +496,7 @@ export async function runGenieAgent(
   ]);
   const nameIntroMatch = userMessage
     .trim()
-    .match(/^(?:hi[,!\s]+|hello[,!\s]+|hey[,!\s]+)?(?:my\s+name\s+is|call\s+me|i\s+am|i'm)\s+([A-Za-z]{2,20}(?:\s+[A-Za-z]{2,20})?)[.!?\s]*$/i);
+    .match(/^(?:hi[,!\s]+|hello[,!\s]+|hey[,!\s]+)?(?:my\s*self|my\s+name\s+is|call\s+me|i\s+am|i'm)\s+([A-Za-z]{2,20}(?:\s+[A-Za-z]{2,20})?)[.!?\s]*$/i);
   const candidateName = nameIntroMatch?.[1]?.trim();
   const isRealNameIntro =
     candidateName &&
@@ -508,20 +508,24 @@ export async function runGenieAgent(
     userMessage.trim()
   );
 
+  // Detect general food information questions (e.g. "what is biryani?", "is dosa healthy?", "tell me about jain food")
+  const isFoodInfoQuestion =
+    /\b(what\s+is|what\s+are|tell\s+me\s+about|explain|describe|how\s+(?:is|are|do)|ingredients|calories|nutrition|protein|healthy|benefits|difference\s+between|origin\s+of|meaning\s+of)\b/i.test(
+      userMessage
+    ) &&
+    !/\b(order|buy|add\s+to\s+cart|checkout|deliver|under\s*₹?\d+)\b/i.test(userMessage);
+
   // Off-topic / non-food guard
   const hasFoodSignal =
     Boolean(parsed.query || parsed.cuisine || parsed.restaurant_ref || parsed.max_price || parsed.max_eta_minutes || parsed.jain_only || parsed.veg_only || parsed.exclude_allergens.length > 0) ||
     parsed.action !== "search_or_order" ||
-    /\b(food|eat|hungry|meal|lunch|dinner|breakfast|snack|dish|dishes|menu|restaurant|restaurants|order|cart|delivery|spicy|mild|sweet|tasty|yummy|craving|diet|allerg|biryani|dosa|paneer|chicken|rice|noodles|curry|pizza|burger|chaat|dessert|tea|coffee|drink|twiggy)\b/i.test(
+    /\b(food|eat|hungry|meal|lunch|dinner|breakfast|snack|dish|dishes|menu|restaurant|restaurants|order|cart|delivery|spicy|mild|sweet|tasty|yummy|craving|diet|allerg|nutrition|calorie|protein|ingredient|recipe|biryani|dosa|paneer|chicken|rice|noodles|curry|pizza|burger|chaat|dessert|tea|coffee|drink|twiggy)\b/i.test(
       userMessage
     );
   const isOffTopic =
     !isRealNameIntro &&
     !askingOwnName &&
-    !hasFoodSignal &&
-    /\b(weather|temperature|rain|forecast|code|coding|program|python|javascript|typescript|java|html|css|react|sql|bug|math|solve|calculate|integral|equation|politics|election|president|minister|movie|film|actor|song|music|cricket|football|score|match|stock|bitcoin|crypto|news|joke|poem|essay|story|translate|homework|capital\s+of|who\s+is|who\s+won|what\s+is\s+the\s+time|what\s+day)\b/i.test(
-      userMessage
-    );
+    !hasFoodSignal;
 
   // Check for explicit diet-switch request in chat (e.g. "switch to non-veg")
   const switchDietMatch = userMessage.match(
@@ -564,12 +568,30 @@ export async function runGenieAgent(
     if (upd.ok && upd.data.profile) {
       emit({ type: "profile", data: upd.data.profile });
     }
-    reply = `Nice to meet you, **${formattedName}**! I've updated your profile name. What are you craving in **${activeProfile.city}** today?`;
+    reply = `Hi **${formattedName}**! I am **Twiggy Genie**, a food assistant AI — ask me anything about **food, cuisines, nutrition, restaurants, or ordering**!`;
   } else if (askingOwnName) {
-    reply = `You're signed in as **${activeProfile.name}** (**${activeProfile.diet.toUpperCase()}** · **${activeProfile.city}**). What would you like to eat?`;
+    reply = `You're **${activeProfile.name}**! I am **Twiggy Genie**, your food assistant AI — ask me anything about food or ordering.`;
   } else if (isOffTopic) {
     flags.asked_clarifying_question = true;
-    reply = `I'm **Twiggy Genie**, a food-ordering app — please ask me only about **food, restaurants, menus, dietary preferences, or your orders**!`;
+    reply = `I am **Twiggy Genie**, a food assistant AI — please ask me only about **food, dishes, nutrition, restaurants, or your orders**!`;
+  } else if (isFoodInfoQuestion) {
+    reply = await answerFoodInformation(userMessage, activeProfile);
+    if (parsed.query || parsed.cuisine) {
+      const relatedRes = await callMcp<{ dishes: Dish[] }>(
+        "search_dishes",
+        {
+          city: activeProfile.city,
+          query: parsed.query,
+          cuisine: parsed.cuisine,
+          limit: 3,
+        },
+        (d) => `Found ${d.dishes?.length ?? 0} matching dish(es) to order`
+      );
+      if (relatedRes.ok && (relatedRes.data.dishes?.length ?? 0) > 0) {
+        dishes = relatedRes.data.dishes;
+        emit({ type: "dishes", data: dishes });
+      }
+    }
   } else if (switchDietMatch) {
     const rawDiet = switchDietMatch[1].toLowerCase().replace(/[\s-]+/g, "");
     const nextDiet: Diet =
@@ -1265,6 +1287,105 @@ async function polishReplyWithGemini(
   };
   const out = json.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
   return out || null;
+}
+
+async function answerFoodInformation(
+  question: string,
+  profile: UserProfile
+): Promise<string> {
+  if (getLlmMode() === "gemini" && process.env.GEMINI_API_KEY) {
+    try {
+      const apiKey = process.env.GEMINI_API_KEY;
+      const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const resp = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        signal: AbortSignal.timeout(4500),
+        body: JSON.stringify({
+          systemInstruction: {
+            parts: [
+              {
+                text: "You are Twiggy Genie, a knowledgeable food assistant AI. Answer the user's food, culinary, nutrition, diet, or ingredient question accurately and concisely in 2-4 helpful sentences.",
+              },
+            ],
+          },
+          contents: [{ role: "user", parts: [{ text: question }] }],
+          generationConfig: { temperature: 0.4, maxOutputTokens: 250 },
+        }),
+      });
+      if (resp.ok) {
+        const json = (await resp.json()) as {
+          candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+        };
+        const out = json.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+        if (out) return out;
+      }
+    } catch {
+      // Fall through to built-in culinary knowledge
+    }
+  }
+
+  const lower = question.toLowerCase();
+  const KB: Array<{ match: RegExp; answer: string }> = [
+    {
+      match: /\bjain\b/,
+      answer:
+        "**Jain food** is strictly vegetarian and excludes root vegetables (such as onion, garlic, potato, carrot, and radish) as well as eggs and meat. On Twiggy Genie, turning on the **Jain** diet filter automatically hides non-Jain dishes.",
+    },
+    {
+      match: /\bbiryani\b/,
+      answer:
+        "**Biryani** is a fragrant layered rice dish made with long-grain basmati rice, whole spices (cardamom, cloves, cinnamon, bay leaf), saffron or herbs, and either spiced vegetables/paneer or marinated meat/chicken/egg. It is typically served with cooling **raita** or **salan**.",
+    },
+    {
+      match: /\bdosa|idli|vada|sambar|south\s+indian\b/,
+      answer:
+        "**South Indian staples** like **dosa** (crisp fermented rice-and-lentil crepe), **idli** (steamed rice cakes), and **medu vada** (crispy urad dal fritters) are naturally **fermented** and gut-friendly. **Idli and dosa** are light, mostly **gluten-free**, and rich in plant protein from lentils when paired with **sambar**.",
+    },
+    {
+      match: /\bpaneer\b/,
+      answer:
+        "**Paneer** is fresh, non-melting Indian cottage cheese made by curdling milk with lemon juice or vinegar. It's a rich vegetarian source of **protein (~18g per 100g)** and calcium, widely used in dishes like Kadai Paneer, Paneer Tikka, and Chilli Paneer (note: contains **dairy**).",
+    },
+    {
+      match: /\bchinese|manchurian|hakka|noodles|fried\s+rice\b/,
+      answer:
+        "**Indo-Chinese cuisine** blends Chinese stir-fry techniques with bold Indian spices — favorites include **Veg Manchurian**, **Hakka Noodles**, and **Schezwan Fried Rice**. Common allergens in these dishes include **soy** (soy sauce) and **gluten** (wheat noodles/batter).",
+    },
+    {
+      match: /\bchaat|pani\s+puri|pav\s+bhaji|samosa|street\s+food\b/,
+      answer:
+        "**Indian street food (chaat)** balances crispy textures with sweet, tangy, and spicy chutneys — like **Pani Puri**, **Pav Bhaji**, and **Samosa**. Most wheat-based chaat items contain **gluten**, and some toppings use **dairy** (curd/butter) or **peanuts**.",
+    },
+    {
+      match: /\ballerg|peanut|gluten|dairy|soy|shellfish|tree\s*nut\b/,
+      answer:
+        "**Food allergens** tracked on Twiggy Genie include **peanut, tree nut, dairy, gluten, soy, egg, and shellfish**. Whenever an allergen is saved on your profile, Genie strictly blocks dishes containing it across every search and cart action.",
+    },
+    {
+      match: /\bspic|chili|chilli|scoville|capsaicin\b/,
+      answer:
+        "**Spiciness** in Indian food comes from capsaicin in green/red chillies and warming spices like black pepper, ginger, and cloves. On Twiggy Genie, dishes are rated **1/5 (Mild)** to **5/5 (Hot)** — dairy like raita or lassi helps cool down spicy meals.",
+    },
+    {
+      match: /\bprotein|healthy|calorie|nutrition|diet\b/,
+      answer:
+        "For a **balanced, protein-rich meal**, look for **idli sambar**, **grilled paneer/tikka**, **dal**, **healthy bowls**, or **lean chicken/seafood** (for non-veg diets). You can filter by **Healthy** cuisine or ask Genie for light/mild options anytime!",
+    },
+  ];
+
+  for (const entry of KB) {
+    if (entry.match.test(lower)) {
+      return entry.answer;
+    }
+  }
+
+  return (
+    `Great food question! While my built-in culinary guide focuses on Indian & popular cuisines, ` +
+    `I can tell you ingredients, spice levels, allergens, dietary suitability (**${profile.diet.toUpperCase()}**), ` +
+    `and find matching dishes in **${profile.city}**. Try asking about a specific dish like **biryani, dosa, paneer, Jain food, or allergens**!`
+  );
 }
 
 export function getStoreSecuritySummary() {

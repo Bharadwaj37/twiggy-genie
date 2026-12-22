@@ -237,7 +237,7 @@ describe("Genie discovery & safety behavior", () => {
     assert.equal(dishes[0].veg_type, "nonveg");
   });
 
-  it("remembers user name introductions and blocks unrelated non-food queries", async () => {
+  it("remembers user name introductions, answers food info, and blocks unrelated non-food queries", async () => {
     const nameRes = await fetch(`${baseUrl}/api/chat`, {
       method: "POST",
       headers: {
@@ -245,7 +245,7 @@ describe("Genie discovery & safety behavior", () => {
         "x-user-id": "u_aarav",
       },
       body: JSON.stringify({
-        message: "My name is Vaishnav",
+        message: "myself bharadwaj",
         user_id: "u_aarav",
       }),
     });
@@ -254,11 +254,30 @@ describe("Genie discovery & safety behavior", () => {
     const nameReply = [...nameStream.matchAll(/event: token\ndata: (.*)\n\n/g)]
       .map((m) => JSON.parse(m[1]))
       .join("");
-    assert.match(nameReply, /Vaishnav/);
+    assert.match(nameReply, /Bharadwaj/);
+    assert.match(nameReply, /food assistant AI/i);
     assert.match(nameStream, /event: profile/);
 
     // Restore original demo name
     await mcpCall("update_user_preferences", { name: "Aarav Nair" }, demoToken);
+
+    const foodInfoRes = await fetch(`${baseUrl}/api/chat`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-user-id": "u_aarav",
+      },
+      body: JSON.stringify({
+        message: "what is biryani?",
+        user_id: "u_aarav",
+      }),
+    });
+    assert.equal(foodInfoRes.status, 200);
+    const foodInfoStream = await foodInfoRes.text();
+    const foodInfoReply = [...foodInfoStream.matchAll(/event: token\ndata: (.*)\n\n/g)]
+      .map((m) => JSON.parse(m[1]))
+      .join("");
+    assert.match(foodInfoReply, /basmati rice/i);
 
     const offTopicRes = await fetch(`${baseUrl}/api/chat`, {
       method: "POST",
@@ -276,7 +295,7 @@ describe("Genie discovery & safety behavior", () => {
     const offReply = [...offStream.matchAll(/event: token\ndata: (.*)\n\n/g)]
       .map((m) => JSON.parse(m[1]))
       .join("");
-    assert.match(offReply, /food-ordering app/i);
+    assert.match(offReply, /food assistant AI/i);
     assert.match(offReply, /ask me only about \*\*food/i);
   });
 });
