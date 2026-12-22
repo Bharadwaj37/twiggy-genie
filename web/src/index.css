@@ -30,29 +30,30 @@
   }
 }
 
-/* Warm, layered canvas so the app feels alive without hurting legibility. */
+/* Rich, appetizing culinary canvas — warm saffron, mango gold & fresh mint */
 .app-shell {
+  background-color: #fffaf4;
   background-image:
-    radial-gradient(ellipse 55% 45% at 8% -5%, rgba(255, 145, 64, 0.16), transparent 70%),
-    radial-gradient(ellipse 45% 40% at 95% 5%, rgba(139, 92, 246, 0.12), transparent 70%),
-    radial-gradient(ellipse 50% 40% at 50% 105%, rgba(16, 185, 129, 0.08), transparent 70%);
+    radial-gradient(ellipse 60% 45% at 6% -4%, rgba(255, 110, 48, 0.2), transparent 70%),
+    radial-gradient(ellipse 48% 40% at 96% 6%, rgba(245, 158, 11, 0.16), transparent 70%),
+    radial-gradient(ellipse 52% 42% at 50% 104%, rgba(16, 185, 129, 0.11), transparent 70%);
 }
 
 .app-header {
   background: linear-gradient(
-    100deg,
-    rgba(255, 255, 255, 0.94),
-    rgba(255, 246, 238, 0.88) 45%,
-    rgba(245, 240, 255, 0.88)
+    95deg,
+    rgba(255, 255, 255, 0.96),
+    rgba(255, 245, 232, 0.94) 50%,
+    rgba(255, 238, 224, 0.92)
   );
 }
 
 .user-bubble {
-  background: linear-gradient(135deg, #2a2522, #4a3a34 55%, #7c3aed);
+  background: linear-gradient(135deg, #2b1810, #b83200 58%, #ff5200);
 }
 
 .assistant-bubble {
-  background-image: linear-gradient(135deg, rgba(255, 255, 255, 0.98), rgba(250, 246, 255, 0.98));
+  background-image: linear-gradient(135deg, rgba(255, 255, 255, 0.99), rgba(255, 249, 242, 0.98));
 }
 
 /* Crisp custom scrollbars */
@@ -64,11 +65,11 @@
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(124, 58, 237, 0.22);
+  background: rgba(255, 82, 0, 0.24);
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 82, 0, 0.4);
+  background: rgba(255, 82, 0, 0.48);
 }
 
 @keyframes subtlePop {

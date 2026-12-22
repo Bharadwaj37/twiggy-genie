@@ -791,7 +791,7 @@ export default function App() {
                       </div>
                     ) : (
                       <div key={msg.id} className="flex gap-3 animate-pop">
-                        <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#FF8A3D] via-[#FF5200] to-[#C026D3] text-white shadow-sm">
+                        <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#FF8A3D] via-[#FF5200] to-[#D93800] text-white shadow-sm">
                           <Sparkles className="h-4 w-4" />
                         </div>
                         <div className="min-w-0 flex-1">
@@ -817,7 +817,7 @@ export default function App() {
                           )}
 
                           {/* Streaming message text */}
-                          <div className="assistant-bubble rounded-2xl rounded-tl-sm border border-[#EDE4D8] bg-white px-4 py-3 shadow-[0_2px_10px_rgba(124,58,237,0.05)]">
+                          <div className="assistant-bubble rounded-2xl rounded-tl-sm border border-[#EDE3D6] bg-white px-4 py-3 shadow-[0_2px_10px_rgba(255,82,0,0.06)]">
                             <MarkdownLite
                               content={msg.content}
                               streaming={msg.streaming}

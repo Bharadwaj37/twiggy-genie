@@ -1,4 +1,4 @@
-import { Bot, MapPin, Sparkles, Store, UserCheck } from "lucide-react";
+import { Bot, Flame, MapPin, Store, UserCheck } from "lucide-react";
 import type { City, UserProfile } from "../types";
 
 const CITIES: City[] = [
@@ -27,20 +27,20 @@ export function Header({
     <header className="app-header sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-[#EDE4D8] px-4 py-2.5 backdrop-blur-md">
       {/* Brand */}
       <div className="flex items-center gap-2.5 min-w-0">
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#FF7A2F] via-[#FF5200] to-[#E04300] text-white shadow-[0_4px_12px_rgba(255,82,0,0.32)]">
-          <Sparkles className="h-4.5 w-4.5" />
+        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#FF7A2F] via-[#FF5200] to-[#D93800] text-white shadow-[0_4px_14px_rgba(255,82,0,0.34)]">
+          <Flame className="h-4.5 w-4.5 fill-white/90" />
         </div>
         <div className="min-w-0">
           <div className="flex items-center gap-1.5">
             <span className="text-[15.5px] font-extrabold tracking-tight text-[#141413]">
               Twiggy <span className="text-[#FF5200]">Genie</span>
             </span>
-            <span className="hidden sm:inline-flex items-center rounded-full bg-gradient-to-r from-[#7C3AED] to-[#A855F7] px-2 py-0.5 font-mono text-[9.5px] font-semibold tracking-wide text-white">
-              AI
+            <span className="hidden sm:inline-flex items-center rounded-full bg-gradient-to-r from-[#FF5200] to-[#F59E0B] px-2 py-0.5 text-[9.5px] font-extrabold tracking-wide text-white shadow-xs">
+              EXPRESS
             </span>
           </div>
-          <p className="hidden md:block text-[11px] text-[#8B7F72] -mt-0.5">
-            Safe food ordering with your AI assistant
+          <p className="hidden md:block text-[11px] text-[#78716C] -mt-0.5">
+            Freshly cooked food · Delivered fast
           </p>
         </div>
       </div>
@@ -68,9 +68,9 @@ export function Header({
         <button
           type="button"
           onClick={onOpenCatalogue}
-          className="hidden lg:inline-flex items-center gap-1.5 rounded-xl border border-[#DDD0F5] bg-violet-50 px-3 py-1.5 text-[12.5px] font-semibold text-violet-800 hover:bg-violet-100 transition-colors cursor-pointer"
+          className="hidden lg:inline-flex items-center gap-1.5 rounded-xl border border-amber-300/80 bg-gradient-to-r from-amber-50 to-orange-50 px-3 py-1.5 text-[12.5px] font-bold text-[#B83200] hover:from-amber-100 hover:to-orange-100 transition-colors cursor-pointer"
         >
-          <Store className="h-3.5 w-3.5" />
+          <Store className="h-3.5 w-3.5 text-[#FF5200]" />
           Catalogue
         </button>
 

@@ -3,14 +3,14 @@ import type { Dish, UserProfile } from "../types";
 import { DishCard } from "./DishCard";
 
 const CUISINE_CHIPS = [
-  { name: "Biryani", emoji: "🍛", hot: true },
-  { name: "South Indian", emoji: "🥞", hot: false },
-  { name: "North Indian", emoji: "🍲", hot: true },
-  { name: "Chinese", emoji: "🥡", hot: true },
-  { name: "Street Food", emoji: "🥟", hot: true },
-  { name: "Healthy", emoji: "🥗", hot: false },
-  { name: "Desserts", emoji: "🍮", hot: false },
-  { name: "Seafood", emoji: "🍤", hot: false },
+  { name: "Biryani", emoji: "🍛", style: "from-amber-500/25 to-rose-500/25 border-amber-400/40" },
+  { name: "South Indian", emoji: "🥞", style: "from-emerald-500/25 to-teal-500/25 border-emerald-400/40" },
+  { name: "North Indian", emoji: "🍲", style: "from-orange-500/25 to-amber-500/25 border-orange-400/40" },
+  { name: "Chinese", emoji: "🥡", style: "from-rose-500/25 to-orange-500/25 border-rose-400/40" },
+  { name: "Street Food", emoji: "🥟", style: "from-yellow-400/25 to-orange-500/25 border-yellow-400/40" },
+  { name: "Healthy", emoji: "🥗", style: "from-lime-500/25 to-emerald-500/25 border-lime-400/40" },
+  { name: "Desserts", emoji: "🍮", style: "from-pink-500/25 to-rose-500/25 border-pink-400/40" },
+  { name: "Seafood", emoji: "🍤", style: "from-sky-500/25 to-cyan-500/25 border-sky-400/40" },
 ];
 
 export function PortalHero({
@@ -36,10 +36,11 @@ export function PortalHero({
   return (
     <div className="py-3 sm:py-5 space-y-6 animate-pop">
       {/* 3D Culinary Portal Banner */}
-      <div className="portal-3d-stage relative overflow-hidden rounded-3xl border border-[#2C2523] bg-gradient-to-br from-[#1B1615] via-[#261A16] to-[#3B1810] p-6 sm:p-8 text-white shadow-[0_24px_60px_rgba(20,16,14,0.28)]">
-        {/* Ambient 3D glow orbs */}
-        <div className="pointer-events-none absolute -right-12 -top-12 h-52 w-52 rounded-full bg-[#FF5200]/25 blur-3xl" />
-        <div className="pointer-events-none absolute -left-12 -bottom-12 h-48 w-48 rounded-full bg-amber-500/20 blur-3xl" />
+      <div className="portal-3d-stage relative overflow-hidden rounded-3xl border border-[#4D2412] bg-gradient-to-br from-[#23120B] via-[#4A1C0B] to-[#8C2B07] p-6 sm:p-8 text-white shadow-[0_24px_60px_rgba(140,43,7,0.28)]">
+        {/* Warm sunlit culinary glow orbs */}
+        <div className="pointer-events-none absolute -right-12 -top-12 h-56 w-56 rounded-full bg-[#FF7A2F]/35 blur-3xl" />
+        <div className="pointer-events-none absolute -left-12 -bottom-12 h-52 w-52 rounded-full bg-amber-400/25 blur-3xl" />
+        <div className="pointer-events-none absolute right-1/3 bottom-0 h-32 w-48 rounded-full bg-rose-500/20 blur-3xl" />
 
         <div className="relative flex flex-col items-center text-center sm:items-start sm:text-left gap-4">
           <div className="max-w-2xl">
@@ -104,11 +105,10 @@ export function PortalHero({
               key={c.name}
               type="button"
               onClick={() => onSelectPrompt(`show me ${c.name} dishes`)}
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-[12px] font-semibold text-white transition-all hover:-translate-y-0.5 hover:border-[#FF8A3D] hover:bg-[#FF5200]/25 cursor-pointer"
+              className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border bg-gradient-to-r ${c.style} px-3.5 py-1.5 text-[12px] font-bold text-white backdrop-blur-sm transition-all hover:-translate-y-0.5 hover:brightness-125 cursor-pointer`}
             >
-              <span>{c.emoji}</span>
+              <span className="text-[14px]">{c.emoji}</span>
               <span>{c.name}</span>
-              {c.hot && <Flame className="h-3 w-3 text-[#FF8A3D]" />}
             </button>
           ))}
         </div>
