@@ -41,19 +41,19 @@ export function PortalHero({
         <div className="pointer-events-none absolute -right-12 -top-12 h-52 w-52 rounded-full bg-[#FF5200]/25 blur-3xl" />
         <div className="pointer-events-none absolute -left-12 -bottom-12 h-48 w-48 rounded-full bg-amber-500/20 blur-3xl" />
 
-        <div className="relative flex flex-col items-center text-center sm:flex-row sm:items-center sm:text-left sm:justify-between gap-6">
+        <div className="relative flex flex-col items-center text-center sm:items-start sm:text-left gap-4">
           <div className="max-w-2xl">
-            <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-[11.5px] font-semibold text-amber-200 backdrop-blur-md">
+            <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3.5 py-1 text-[11.5px] font-semibold text-amber-200 backdrop-blur-md">
               <Flame className="h-3.5 w-3.5 text-[#FF6A1A]" />
               <span>Freshly Cooked · Allergy-Safe</span>
             </div>
 
-            <h1 className="mt-3.5 text-[28px] sm:text-[36px] font-extrabold tracking-tight leading-[1.12]">
+            <h1 className="mt-4 text-[30px] sm:text-[38px] font-extrabold tracking-tight leading-[1.1]">
               What are you craving
               {profile ? (
                 <>
                   ,{" "}
-                  <span className="bg-gradient-to-r from-[#FF8A3D] via-[#FF5200] to-amber-300 bg-clip-text text-transparent">
+                  <span className="bg-gradient-to-r from-[#FF9A4D] via-[#FF5200] to-amber-300 bg-clip-text text-transparent">
                     {profile.name.split(" ")[0]}
                   </span>
                 </>
@@ -63,7 +63,7 @@ export function PortalHero({
               ?
             </h1>
 
-            <p className="mt-2.5 text-[14px] leading-relaxed text-stone-300">
+            <p className="mt-2.5 text-[14.5px] leading-relaxed text-stone-300">
               Explore <strong className="text-white">120 kitchens &amp; 3,000 dishes</strong>{" "}
               across 6 cities. Genie filters every dish for your diet and allergens,
               computes live kitchen-to-door ETAs, and confirms before ordering.

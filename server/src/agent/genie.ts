@@ -470,6 +470,59 @@ export async function runGenieAgent(
   const parsed = parseUserIntent(userMessage, (cart?.item_count ?? 0) > 0);
   let reply = "";
 
+  // Check if user is introducing their name or asking what their name is
+  const NON_NAME_WORDS = new Set([
+    "veg",
+    "vegetarian",
+    "jain",
+    "egg",
+    "eggetarian",
+    "nonveg",
+    "non-veg",
+    "allergic",
+    "hungry",
+    "craving",
+    "looking",
+    "ordering",
+    "trying",
+    "fine",
+    "good",
+    "great",
+    "here",
+    "back",
+    "sorry",
+    "ready",
+    "confused",
+  ]);
+  const nameIntroMatch = userMessage
+    .trim()
+    .match(/^(?:hi[,!\s]+|hello[,!\s]+|hey[,!\s]+)?(?:my\s+name\s+is|call\s+me|i\s+am|i'm)\s+([A-Za-z]{2,20}(?:\s+[A-Za-z]{2,20})?)[.!?\s]*$/i);
+  const candidateName = nameIntroMatch?.[1]?.trim();
+  const isRealNameIntro =
+    candidateName &&
+    !candidateName
+      .toLowerCase()
+      .split(/\s+/)
+      .some((w) => NON_NAME_WORDS.has(w));
+  const askingOwnName = /^(?:what(?:'s|\s+is)\s+my\s+name|who\s+am\s+i)[?!.\s]*$/i.test(
+    userMessage.trim()
+  );
+
+  // Off-topic / non-food guard
+  const hasFoodSignal =
+    Boolean(parsed.query || parsed.cuisine || parsed.restaurant_ref || parsed.max_price || parsed.max_eta_minutes || parsed.jain_only || parsed.veg_only || parsed.exclude_allergens.length > 0) ||
+    parsed.action !== "search_or_order" ||
+    /\b(food|eat|hungry|meal|lunch|dinner|breakfast|snack|dish|dishes|menu|restaurant|restaurants|order|cart|delivery|spicy|mild|sweet|tasty|yummy|craving|diet|allerg|biryani|dosa|paneer|chicken|rice|noodles|curry|pizza|burger|chaat|dessert|tea|coffee|drink|twiggy)\b/i.test(
+      userMessage
+    );
+  const isOffTopic =
+    !isRealNameIntro &&
+    !askingOwnName &&
+    !hasFoodSignal &&
+    /\b(weather|temperature|rain|forecast|code|coding|program|python|javascript|typescript|java|html|css|react|sql|bug|math|solve|calculate|integral|equation|politics|election|president|minister|movie|film|actor|song|music|cricket|football|score|match|stock|bitcoin|crypto|news|joke|poem|essay|story|translate|homework|capital\s+of|who\s+is|who\s+won|what\s+is\s+the\s+time|what\s+day)\b/i.test(
+      userMessage
+    );
+
   // Check for explicit diet-switch request in chat (e.g. "switch to non-veg")
   const switchDietMatch = userMessage.match(
     /\b(?:switch|change|set|update|make)\s+(?:my\s+)?(?:diet|profile|preference)?\s*(?:to|as)\s+(veg|vegetarian|jain|egg|eggetarian|non[\s-]?veg|nonveg)\b/i
@@ -498,7 +551,26 @@ export async function runGenieAgent(
     );
 
   // 2. Route intent safely through MCP tools
-  if (switchDietMatch) {
+  if (isRealNameIntro && candidateName) {
+    const formattedName = candidateName
+      .split(/\s+/)
+      .map((w) => w[0].toUpperCase() + w.slice(1).toLowerCase())
+      .join(" ");
+    const upd = await callMcp<{ ok: boolean; profile: UserProfile }>(
+      "update_user_preferences",
+      { name: formattedName },
+      () => `Updated name to ${formattedName}`
+    );
+    if (upd.ok && upd.data.profile) {
+      emit({ type: "profile", data: upd.data.profile });
+    }
+    reply = `Nice to meet you, **${formattedName}**! I've updated your profile name. What are you craving in **${activeProfile.city}** today?`;
+  } else if (askingOwnName) {
+    reply = `You're signed in as **${activeProfile.name}** (**${activeProfile.diet.toUpperCase()}** · **${activeProfile.city}**). What would you like to eat?`;
+  } else if (isOffTopic) {
+    flags.asked_clarifying_question = true;
+    reply = `I'm **Twiggy Genie**, a food-ordering app — please ask me only about **food, restaurants, menus, dietary preferences, or your orders**!`;
+  } else if (switchDietMatch) {
     const rawDiet = switchDietMatch[1].toLowerCase().replace(/[\s-]+/g, "");
     const nextDiet: Diet =
       rawDiet === "vegetarian" || rawDiet === "veg"

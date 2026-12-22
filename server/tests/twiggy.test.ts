@@ -236,4 +236,47 @@ describe("Genie discovery & safety behavior", () => {
     assert.ok(dishes.length > 0);
     assert.equal(dishes[0].veg_type, "nonveg");
   });
+
+  it("remembers user name introductions and blocks unrelated non-food queries", async () => {
+    const nameRes = await fetch(`${baseUrl}/api/chat`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-user-id": "u_aarav",
+      },
+      body: JSON.stringify({
+        message: "My name is Vaishnav",
+        user_id: "u_aarav",
+      }),
+    });
+    assert.equal(nameRes.status, 200);
+    const nameStream = await nameRes.text();
+    const nameReply = [...nameStream.matchAll(/event: token\ndata: (.*)\n\n/g)]
+      .map((m) => JSON.parse(m[1]))
+      .join("");
+    assert.match(nameReply, /Vaishnav/);
+    assert.match(nameStream, /event: profile/);
+
+    // Restore original demo name
+    await mcpCall("update_user_preferences", { name: "Aarav Nair" }, demoToken);
+
+    const offTopicRes = await fetch(`${baseUrl}/api/chat`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-user-id": "u_aarav",
+      },
+      body: JSON.stringify({
+        message: "Write a python script for weather forecast",
+        user_id: "u_aarav",
+      }),
+    });
+    assert.equal(offTopicRes.status, 200);
+    const offStream = await offTopicRes.text();
+    const offReply = [...offStream.matchAll(/event: token\ndata: (.*)\n\n/g)]
+      .map((m) => JSON.parse(m[1]))
+      .join("");
+    assert.match(offReply, /food-ordering app/i);
+    assert.match(offReply, /ask me only about \*\*food/i);
+  });
 });

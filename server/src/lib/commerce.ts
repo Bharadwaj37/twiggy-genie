@@ -834,6 +834,7 @@ export function getUserOrder(user: UserProfile, orderId: string): Order | null {
 export function updateUserPreferences(
   user: UserProfile,
   patch: {
+    name?: string;
     diet?: Diet;
     allergens?: Allergen[];
     city?: City;
@@ -841,6 +842,15 @@ export function updateUserPreferences(
     active_address_id?: string;
   }
 ): UserProfile {
+  if (patch.name && patch.name.trim()) {
+    const clean = patch.name.trim().slice(0, 50);
+    user.name = clean;
+    const parts = clean.split(/\s+/).filter(Boolean);
+    user.avatar_initials =
+      parts.length >= 2
+        ? `${parts[0][0]}${parts[1][0]}`.toUpperCase()
+        : clean.slice(0, 2).toUpperCase();
+  }
   if (patch.diet) user.diet = patch.diet;
   if (patch.allergens) {
     user.allergens = Array.from(new Set(patch.allergens));

@@ -82,6 +82,7 @@ export function createApiRouter(): Router {
 
   router.patch("/profile", (req: Request, res: Response) => {
     const schema = z.object({
+      name: z.string().min(1).max(50).optional(),
       diet: z.enum(DIETS).optional(),
       allergens: z.array(z.enum(ALLERGENS)).optional(),
       city: z.enum(CITIES).optional(),
