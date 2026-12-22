@@ -101,17 +101,7 @@ function loadSavedSessions(uid: string): {
   try {
     const raw = localStorage.getItem(`twiggy_sessions_v1_${uid}`);
     const sessions: ChatSession[] = raw ? JSON.parse(raw) : [];
-    const activeId =
-      localStorage.getItem(`twiggy_active_session_v1_${uid}`) ||
-      (sessions[0]?.id ?? "");
-    const active = sessions.find((s) => s.id === activeId);
-    if (active) {
-      return {
-        sessions,
-        activeId: active.id,
-        activeMessages: active.messages.map((m) => ({ ...m, streaming: false })),
-      };
-    }
+    // Always open on a fresh new chat after exiting/refreshing, while keeping past chats in History.
     return {
       sessions,
       activeId: `chat-${Date.now()}`,
