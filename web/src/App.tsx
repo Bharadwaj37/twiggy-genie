@@ -5,12 +5,13 @@ import {
   Bike,
   CheckCircle2,
   Clock,
+  History,
   Info,
-  ShieldCheck,
+  MessageSquare,
+  Plus,
   ShoppingBag,
   Sparkles,
   Star,
-  Store,
   Trash2,
   X,
 } from "lucide-react";
@@ -84,6 +85,42 @@ interface Toast {
   text: string;
 }
 
+interface ChatSession {
+  id: string;
+  title: string;
+  updatedAt: string;
+  messages: ChatMessage[];
+}
+
+function loadSavedSessions(uid: string): {
+  sessions: ChatSession[];
+  activeId: string;
+  activeMessages: ChatMessage[];
+} {
+  try {
+    const raw = localStorage.getItem(`twiggy_sessions_v1_${uid}`);
+    const sessions: ChatSession[] = raw ? JSON.parse(raw) : [];
+    const activeId =
+      localStorage.getItem(`twiggy_active_session_v1_${uid}`) ||
+      (sessions[0]?.id ?? "");
+    const active = sessions.find((s) => s.id === activeId);
+    if (active) {
+      return {
+        sessions,
+        activeId: active.id,
+        activeMessages: active.messages.map((m) => ({ ...m, streaming: false })),
+      };
+    }
+    return {
+      sessions,
+      activeId: `chat-${Date.now()}`,
+      activeMessages: [],
+    };
+  } catch {
+    return { sessions: [], activeId: `chat-${Date.now()}`, activeMessages: [] };
+  }
+}
+
 /** randomUUID needs a secure context; keep a fallback for plain-HTTP demos. */
 const newId = () =>
   globalThis.crypto?.randomUUID?.() ??
@@ -97,7 +134,16 @@ export default function App() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [featuredDishes, setFeaturedDishes] = useState<Dish[]>([]);
 
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [sessions, setSessions] = useState<ChatSession[]>(
+    () => loadSavedSessions("u_aarav").sessions
+  );
+  const [activeSessionId, setActiveSessionId] = useState<string>(
+    () => loadSavedSessions("u_aarav").activeId
+  );
+  const [messages, setMessages] = useState<ChatMessage[]>(
+    () => loadSavedSessions("u_aarav").activeMessages
+  );
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [addingDishId, setAddingDishId] = useState<string | null>(null);
@@ -159,6 +205,31 @@ export default function App() {
       )
     );
   }, [userId, refreshState, pushToast]);
+
+  // Persist current chat session automatically so history survives reloads until user starts a new chat
+  useEffect(() => {
+    if (messages.some((m) => m.streaming)) return;
+    try {
+      localStorage.setItem(`twiggy_active_session_v1_${userId}`, activeSessionId);
+      if (messages.length === 0) return;
+      const firstUser = messages.find((m) => m.role === "user")?.content ?? "Saved chat";
+      const title = firstUser.length > 48 ? `${firstUser.slice(0, 48)}…` : firstUser;
+      setSessions((prev) => {
+        const rest = prev.filter((s) => s.id !== activeSessionId);
+        const updated: ChatSession = {
+          id: activeSessionId,
+          title,
+          updatedAt: new Date().toISOString(),
+          messages,
+        };
+        const next = [updated, ...rest].slice(0, 25);
+        localStorage.setItem(`twiggy_sessions_v1_${userId}`, JSON.stringify(next));
+        return next;
+      });
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [messages, activeSessionId, userId]);
 
   // Escape closes the topmost overlay and returns focus to the trigger.
   useEffect(() => {
@@ -487,9 +558,54 @@ export default function App() {
     }
   };
 
-  const handleSwitchUser = (nextUserId: string) => {
-    setUserId(nextUserId);
+  const handleStartNewChat = useCallback(() => {
+    if (busyRef.current) return;
+    const nextId = `chat-${Date.now()}`;
+    setActiveSessionId(nextId);
     setMessages([]);
+    setHistoryOpen(false);
+    try {
+      localStorage.setItem(`twiggy_active_session_v1_${userId}`, nextId);
+    } catch {
+      // Ignore
+    }
+    requestAnimationFrame(() => inputRef.current?.focus());
+  }, [userId]);
+
+  const handleLoadSession = (session: ChatSession) => {
+    if (busyRef.current) return;
+    setActiveSessionId(session.id);
+    setMessages(session.messages.map((m) => ({ ...m, streaming: false })));
+    setHistoryOpen(false);
+    try {
+      localStorage.setItem(`twiggy_active_session_v1_${userId}`, session.id);
+    } catch {
+      // Ignore
+    }
+  };
+
+  const handleDeleteSession = (sessionId: string) => {
+    setSessions((prev) => {
+      const next = prev.filter((s) => s.id !== sessionId);
+      try {
+        localStorage.setItem(`twiggy_sessions_v1_${userId}`, JSON.stringify(next));
+      } catch {
+        // Ignore
+      }
+      return next;
+    });
+    if (sessionId === activeSessionId) {
+      handleStartNewChat();
+    }
+  };
+
+  const handleSwitchUser = (nextUserId: string) => {
+    const loaded = loadSavedSessions(nextUserId);
+    setUserId(nextUserId);
+    setSessions(loaded.sessions);
+    setActiveSessionId(loaded.activeId);
+    setMessages(loaded.activeMessages);
+    setHistoryOpen(false);
     setRightTab("cart");
     pushToast("info", "Switched account");
   };
@@ -513,26 +629,151 @@ export default function App() {
           <div className="flex-1 overflow-y-auto px-4 py-5 sm:px-6">
             <div className="mx-auto max-w-3xl">
               {messages.length === 0 ? (
-                <PortalHero
-                  profile={profile}
-                  featuredDishes={featuredDishes}
-                  onSelectPrompt={(txt) => void sendMessage(txt)}
-                  onAddDish={handleAddDish}
-                  addingDishId={addingDishId}
-                  starterPrompts={STARTER_PROMPTS}
-                />
+                <div>
+                  {sessions.length > 0 && (
+                    <div className="mb-2 flex justify-end">
+                      <button
+                        type="button"
+                        onClick={() => setHistoryOpen((v) => !v)}
+                        className="inline-flex items-center gap-1.5 rounded-full border border-[#E7E2D9] bg-white px-3 py-1 text-[11.5px] font-semibold text-[#57534E] hover:border-[#FF5200]/50 hover:text-[#141413] cursor-pointer"
+                      >
+                        <History className="h-3.5 w-3.5 text-[#FF5200]" />
+                        Saved Chats ({sessions.length})
+                      </button>
+                    </div>
+                  )}
+                  {historyOpen && sessions.length > 0 && (
+                    <div className="mb-4 rounded-2xl border border-[#E7E2D9] bg-white p-3 shadow-lg animate-pop">
+                      <div className="mb-2 flex items-center justify-between px-1">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-[#78716C]">
+                          Saved Chat History
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setHistoryOpen(false)}
+                          className="text-[#78716C] hover:text-[#141413] cursor-pointer"
+                        >
+                          <X className="h-4 w-4" />
+                        </button>
+                      </div>
+                      <div className="max-h-52 space-y-1.5 overflow-y-auto">
+                        {sessions.map((s) => (
+                          <div
+                            key={s.id}
+                            className="flex items-center justify-between gap-2 rounded-xl border border-[#F0ECE6] bg-[#FAF8F5] px-3 py-2 hover:border-[#FF5200]/45"
+                          >
+                            <button
+                              type="button"
+                              onClick={() => handleLoadSession(s)}
+                              className="flex min-w-0 flex-1 items-center gap-2 text-left cursor-pointer"
+                            >
+                              <MessageSquare className="h-3.5 w-3.5 shrink-0 text-[#FF5200]" />
+                              <span className="truncate text-[12.5px] font-semibold text-[#141413]">
+                                {s.title}
+                              </span>
+                              <span className="shrink-0 text-[10.5px] text-[#8B7F72]">
+                                ({s.messages.length} msgs)
+                              </span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteSession(s.id)}
+                              title="Delete saved chat"
+                              className="rounded-lg p-1 text-[#A8A29E] hover:bg-red-50 hover:text-red-600 cursor-pointer"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  <PortalHero
+                    profile={profile}
+                    featuredDishes={featuredDishes}
+                    onSelectPrompt={(txt) => void sendMessage(txt)}
+                    onAddDish={handleAddDish}
+                    addingDishId={addingDishId}
+                    starterPrompts={STARTER_PROMPTS}
+                  />
+                </div>
               ) : (
                 <div className="space-y-5 pb-4">
-                  {/* Clear conversation shortcut */}
-                  <div className="flex justify-end">
-                    <button
-                      type="button"
-                      onClick={() => setMessages([])}
-                      className="inline-flex items-center gap-1 rounded-full border border-[#E7E2D9] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#78716C] hover:text-[#141413] cursor-pointer"
-                    >
-                      <Trash2 className="h-3 w-3" /> New chat
-                    </button>
+                  {/* Chat history & New chat bar */}
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[11px] font-semibold text-[#8B7F72]">
+                      Chat saved automatically · {messages.length} message{messages.length > 1 ? "s" : ""}
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      {sessions.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setHistoryOpen((v) => !v)}
+                          className="inline-flex items-center gap-1 rounded-full border border-[#E7E2D9] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#57534E] hover:text-[#141413] cursor-pointer"
+                        >
+                          <History className="h-3 w-3 text-[#FF5200]" /> History ({sessions.length})
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={handleStartNewChat}
+                        className="inline-flex items-center gap-1 rounded-full border border-[#E7E2D9] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#141413] hover:border-[#FF5200] hover:text-[#FF5200] cursor-pointer"
+                      >
+                        <Plus className="h-3 w-3" /> New chat
+                      </button>
+                    </div>
                   </div>
+
+                  {historyOpen && sessions.length > 0 && (
+                    <div className="rounded-2xl border border-[#E7E2D9] bg-white p-3 shadow-lg animate-pop">
+                      <div className="mb-2 flex items-center justify-between px-1">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-[#78716C]">
+                          Saved Chat History
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setHistoryOpen(false)}
+                          className="text-[#78716C] hover:text-[#141413] cursor-pointer"
+                        >
+                          <X className="h-4 w-4" />
+                        </button>
+                      </div>
+                      <div className="max-h-52 space-y-1.5 overflow-y-auto">
+                        {sessions.map((s) => (
+                          <div
+                            key={s.id}
+                            className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 ${
+                              s.id === activeSessionId
+                                ? "border-[#FF5200] bg-[#FFF5EE]"
+                                : "border-[#F0ECE6] bg-[#FAF8F5] hover:border-[#FF5200]/45"
+                            }`}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => handleLoadSession(s)}
+                              className="flex min-w-0 flex-1 items-center gap-2 text-left cursor-pointer"
+                            >
+                              <MessageSquare className="h-3.5 w-3.5 shrink-0 text-[#FF5200]" />
+                              <span className="truncate text-[12.5px] font-semibold text-[#141413]">
+                                {s.title}
+                              </span>
+                              <span className="shrink-0 text-[10.5px] text-[#8B7F72]">
+                                ({s.messages.length} msgs)
+                              </span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteSession(s.id)}
+                              title="Delete saved chat"
+                              className="rounded-lg p-1 text-[#A8A29E] hover:bg-red-50 hover:text-red-600 cursor-pointer"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
 
                   {messages.map((msg) =>
                     msg.role === "user" ? (
@@ -704,6 +945,16 @@ export default function App() {
           <div className="border-t border-[#E7E2D9] bg-[#FAF8F5]/95 px-4 py-3 backdrop-blur-sm">
             <div className="mx-auto max-w-3xl">
               <div className="flex items-end gap-2 rounded-2xl border border-[#DDD7CD] bg-white p-2 shadow-[0_4px_16px_rgba(20,20,19,0.05)] focus-within:border-[#FF5200] focus-within:ring-2 focus-within:ring-[#FF5200]/15 transition-all">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={handleStartNewChat}
+                  title="New chat (saves current chat to history)"
+                  aria-label="New chat"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#E7E2D9] bg-[#FAF8F5] text-[#141413] transition-colors hover:border-[#FF5200] hover:bg-[#FFF5EE] hover:text-[#FF5200] disabled:opacity-40 cursor-pointer"
+                >
+                  <Plus className="h-4.5 w-4.5" />
+                </button>
                 <textarea
                   ref={inputRef}
                   rows={1}
