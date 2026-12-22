@@ -70,6 +70,37 @@ export function createApiRouter(): Router {
     res.json({ users: store.listUsers() });
   });
 
+  router.post("/users", (req: Request, res: Response) => {
+    const schema = z.object({
+      name: z.string().trim().min(2).max(50),
+      email: z.string().trim().email().optional().or(z.literal("")),
+      diet: z.enum(DIETS).default("veg"),
+      allergens: z.array(z.enum(ALLERGENS)).default([]),
+      city: z.enum(CITIES).default("Bengaluru"),
+      budget: z.number().positive().nullable().optional(),
+    });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.flatten() });
+      return;
+    }
+    const created = store.createUserAccount({
+      name: parsed.data.name,
+      email: parsed.data.email || undefined,
+      diet: parsed.data.diet,
+      allergens: parsed.data.allergens,
+      city: parsed.data.city,
+      budget: parsed.data.budget ?? null,
+    });
+    const { mcp_token, ...safeProfile } = created;
+    res.status(201).json({
+      ok: true,
+      profile: safeProfile,
+      active_address: store.getActiveAddress(created),
+      token: mcp_token,
+    });
+  });
+
   router.get("/profile", (req: Request, res: Response) => {
     const user = resolveRequestUser(req);
     const { mcp_token: _hidden, ...safeProfile } = user;

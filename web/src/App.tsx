@@ -601,6 +601,21 @@ export default function App() {
     pushToast("info", "Switched account");
   };
 
+  const handleCreateAccount = async (payload: {
+    name: string;
+    email?: string;
+    diet: Diet;
+    allergens: Allergen[];
+    city: City;
+    budget: number | null;
+  }) => {
+    const res = await api.createUser(payload);
+    const updatedUsers = await api.listUsers();
+    setUsers(updatedUsers);
+    handleSwitchUser(res.profile.id);
+    pushToast("success", `Welcome, ${res.profile.name}! Account & MCP token created.`);
+  };
+
   const itemCount = cart?.item_count ?? 0;
 
   return (
@@ -1062,6 +1077,7 @@ export default function App() {
           activeProfile={profile}
           onSwitchUser={handleSwitchUser}
           onSaveProfile={handleSaveProfile}
+          onCreateAccount={handleCreateAccount}
           onClose={() => setModal(null)}
         />
       )}

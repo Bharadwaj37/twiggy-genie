@@ -298,4 +298,33 @@ describe("Genie discovery & safety behavior", () => {
     assert.match(offReply, /food assistant AI/i);
     assert.match(offReply, /ask me only about \*\*food/i);
   });
+
+  it("creates a custom user account with its own authenticated MCP bearer token", async () => {
+    const createRes = await fetch(`${baseUrl}/api/users`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: "Bharadwaj Rao",
+        diet: "nonveg",
+        allergens: ["peanut"],
+        city: "Hyderabad",
+        budget: 450,
+      }),
+    });
+    assert.equal(createRes.status, 201);
+    const created = (await createRes.json()) as {
+      ok: boolean;
+      profile: { id: string; name: string; diet: string; city: string };
+      token: string;
+    };
+    assert.equal(created.ok, true);
+    assert.equal(created.profile.name, "Bharadwaj Rao");
+    assert.ok(created.token.startsWith("twg_"));
+
+    const mcpProfile = await mcpCall("get_user_profile", {}, created.token);
+    assert.equal(mcpProfile.status, 200);
+    const profData = JSON.parse(mcpProfile.body.result!.content![0].text);
+    assert.equal(profData.profile.name, "Bharadwaj Rao");
+    assert.equal(profData.profile.city, "Hyderabad");
+  });
 });

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { MapPin, ShieldCheck, User, X } from "lucide-react";
+import { MapPin, ShieldCheck, User, UserPlus, X } from "lucide-react";
 import type { Allergen, City, Diet, UserProfile } from "../types";
 
 const ALL_DIETS: Array<{ value: Diet; label: string; desc: string }> = [
@@ -33,6 +33,7 @@ export function ProfileModal({
   activeProfile,
   onSwitchUser,
   onSaveProfile,
+  onCreateAccount,
   onClose,
 }: {
   users: UserProfile[];
@@ -45,8 +46,17 @@ export function ProfileModal({
     budget: number | null;
     active_address_id: string;
   }) => Promise<void>;
+  onCreateAccount: (payload: {
+    name: string;
+    email?: string;
+    diet: Diet;
+    allergens: Allergen[];
+    city: City;
+    budget: number | null;
+  }) => Promise<void>;
   onClose: () => void;
 }) {
+  const [tab, setTab] = useState<"settings" | "create">("settings");
   const [diet, setDiet] = useState<Diet>(activeProfile.diet);
   const [allergens, setAllergens] = useState<Allergen[]>(activeProfile.allergens);
   const [city, setCity] = useState<City>(activeProfile.city);
@@ -55,6 +65,15 @@ export function ProfileModal({
   );
   const [addressId, setAddressId] = useState(activeProfile.active_address_id);
   const [saving, setSaving] = useState(false);
+
+  // New account state
+  const [newName, setNewName] = useState("");
+  const [newEmail, setNewEmail] = useState("");
+  const [newDiet, setNewDiet] = useState<Diet>("veg");
+  const [newAllergens, setNewAllergens] = useState<Allergen[]>([]);
+  const [newCity, setNewCity] = useState<City>("Bengaluru");
+  const [newBudget, setNewBudget] = useState("");
+  const [createError, setCreateError] = useState<string | null>(null);
 
   const toggleAllergen = (a: Allergen) => {
     setAllergens((prev) =>
@@ -73,6 +92,30 @@ export function ProfileModal({
         active_address_id: addressId,
       });
       onClose();
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleCreate = async () => {
+    if (newName.trim().length < 2) {
+      setCreateError("Please enter your name (at least 2 characters).");
+      return;
+    }
+    setCreateError(null);
+    setSaving(true);
+    try {
+      await onCreateAccount({
+        name: newName.trim(),
+        email: newEmail.trim() || undefined,
+        diet: newDiet,
+        allergens: newAllergens,
+        city: newCity,
+        budget: newBudget.trim() ? Number(newBudget) : null,
+      });
+      onClose();
+    } catch (err) {
+      setCreateError(err instanceof Error ? err.message : "Could not create account");
     } finally {
       setSaving(false);
     }
@@ -114,8 +157,155 @@ export function ProfileModal({
           </button>
         </div>
 
+        <div className="flex border-b border-[#E7E2D9] bg-[#FAF8F5] px-5 pt-2.5 gap-2">
+          <button
+            type="button"
+            onClick={() => setTab("settings")}
+            className={`inline-flex items-center gap-1.5 border-b-2 pb-2.5 px-2 text-[12.5px] font-bold transition-colors cursor-pointer ${
+              tab === "settings"
+                ? "border-[#FF5200] text-[#141413]"
+                : "border-transparent text-[#78716C] hover:text-[#141413]"
+            }`}
+          >
+            <User className="h-3.5 w-3.5" />
+            Profile &amp; Guards
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab("create")}
+            className={`inline-flex items-center gap-1.5 border-b-2 pb-2.5 px-2 text-[12.5px] font-bold transition-colors cursor-pointer ${
+              tab === "create"
+                ? "border-[#FF5200] text-[#141413]"
+                : "border-transparent text-[#78716C] hover:text-[#141413]"
+            }`}
+          >
+            <UserPlus className="h-3.5 w-3.5 text-[#FF5200]" />
+            Create Account
+          </button>
+        </div>
+
         <div className="flex-1 overflow-y-auto p-5 space-y-5">
-          {/* Switch demo user */}
+          {tab === "create" ? (
+            <div className="space-y-4">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="text-[11px] font-bold uppercase tracking-wide text-[#78716C]">
+                    Your Name *
+                  </label>
+                  <input
+                    value={newName}
+                    onChange={(e) => setNewName(e.target.value)}
+                    placeholder="e.g. Bharadwaj"
+                    className="mt-1.5 w-full rounded-xl border border-[#E7E2D9] bg-white px-3 py-2 text-[13px] font-semibold outline-none focus:border-[#FF5200]"
+                  />
+                </div>
+                <div>
+                  <label className="text-[11px] font-bold uppercase tracking-wide text-[#78716C]">
+                    Email (optional)
+                  </label>
+                  <input
+                    type="email"
+                    value={newEmail}
+                    onChange={(e) => setNewEmail(e.target.value)}
+                    placeholder="you@example.com"
+                    className="mt-1.5 w-full rounded-xl border border-[#E7E2D9] bg-white px-3 py-2 text-[13px] font-semibold outline-none focus:border-[#FF5200]"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="text-[11px] font-bold uppercase tracking-wide text-[#78716C]">
+                  Dietary Preference
+                </label>
+                <div className="mt-2 grid grid-cols-2 gap-2">
+                  {ALL_DIETS.map((d) => (
+                    <button
+                      key={d.value}
+                      type="button"
+                      onClick={() => setNewDiet(d.value)}
+                      className={`rounded-xl border p-2.5 text-left transition-colors cursor-pointer ${
+                        newDiet === d.value
+                          ? "border-[#0D8A52] bg-emerald-50"
+                          : "border-[#E7E2D9] bg-white hover:border-emerald-300"
+                      }`}
+                    >
+                      <p className="text-[13px] font-bold text-[#141413]">{d.label}</p>
+                      <p className="text-[11px] text-[#78716C]">{d.desc}</p>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-[#78716C]">
+                  <ShieldCheck className="h-3.5 w-3.5 text-[#0D8A52]" />
+                  Allergens to Block
+                </label>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {ALL_ALLERGENS.map((a) => {
+                    const active = newAllergens.includes(a);
+                    return (
+                      <button
+                        key={a}
+                        type="button"
+                        onClick={() =>
+                          setNewAllergens((prev) =>
+                            prev.includes(a) ? prev.filter((x) => x !== a) : [...prev, a]
+                          )
+                        }
+                        className={`rounded-full border px-3 py-1.5 text-[12px] font-semibold capitalize transition-colors cursor-pointer ${
+                          active
+                            ? "border-red-500 bg-red-50 text-red-700"
+                            : "border-[#E7E2D9] bg-white text-[#57534E] hover:border-red-300"
+                        }`}
+                      >
+                        {active ? `No ${a.replace("_", " ")}` : a.replace("_", " ")}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-[11px] font-bold uppercase tracking-wide text-[#78716C]">
+                    City
+                  </label>
+                  <select
+                    value={newCity}
+                    onChange={(e) => setNewCity(e.target.value as City)}
+                    className="mt-1.5 w-full rounded-xl border border-[#E7E2D9] bg-white px-3 py-2 text-[13px] font-semibold outline-none"
+                  >
+                    {CITIES.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="text-[11px] font-bold uppercase tracking-wide text-[#78716C]">
+                    Target Budget (₹)
+                  </label>
+                  <input
+                    type="number"
+                    value={newBudget}
+                    onChange={(e) => setNewBudget(e.target.value)}
+                    placeholder="e.g. 350"
+                    className="mt-1.5 w-full rounded-xl border border-[#E7E2D9] bg-white px-3 py-2 text-[13px] font-semibold outline-none focus:border-[#FF5200]"
+                  />
+                </div>
+              </div>
+
+              {createError && (
+                <p className="rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-[12px] font-semibold text-red-700">
+                  {createError}
+                </p>
+              )}
+            </div>
+          ) : (
+            <>
+          {/* Switch user */}
           <div>
             <label className="text-[11px] font-bold uppercase tracking-wide text-[#78716C]">
               Switch Account
@@ -123,7 +313,31 @@ export function ProfileModal({
             <div className="mt-2 grid grid-cols-2 gap-2">
               {users.map((u) => {
                 const selected = u.id === activeProfile.id;
-                return (
+                const handleCreate = async () => {
+    if (newName.trim().length < 2) {
+      setCreateError("Please enter your name (at least 2 characters).");
+      return;
+    }
+    setCreateError(null);
+    setSaving(true);
+    try {
+      await onCreateAccount({
+        name: newName.trim(),
+        email: newEmail.trim() || undefined,
+        diet: newDiet,
+        allergens: newAllergens,
+        city: newCity,
+        budget: newBudget.trim() ? Number(newBudget) : null,
+      });
+      onClose();
+    } catch (err) {
+      setCreateError(err instanceof Error ? err.message : "Could not create account");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
                   <button
                     key={u.id}
                     type="button"
@@ -187,7 +401,31 @@ export function ProfileModal({
             <div className="mt-2 flex flex-wrap gap-2">
               {ALL_ALLERGENS.map((a) => {
                 const active = allergens.includes(a);
-                return (
+                const handleCreate = async () => {
+    if (newName.trim().length < 2) {
+      setCreateError("Please enter your name (at least 2 characters).");
+      return;
+    }
+    setCreateError(null);
+    setSaving(true);
+    try {
+      await onCreateAccount({
+        name: newName.trim(),
+        email: newEmail.trim() || undefined,
+        diet: newDiet,
+        allergens: newAllergens,
+        city: newCity,
+        budget: newBudget.trim() ? Number(newBudget) : null,
+      });
+      onClose();
+    } catch (err) {
+      setCreateError(err instanceof Error ? err.message : "Could not create account");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
                   <button
                     key={a}
                     type="button"
@@ -265,6 +503,8 @@ export function ProfileModal({
                 ))}
             </div>
           </div>
+            </>
+          )}
         </div>
 
         <div className="flex justify-end gap-2 border-t border-[#E7E2D9] bg-white px-5 py-3">
@@ -278,10 +518,14 @@ export function ProfileModal({
           <button
             type="button"
             disabled={saving}
-            onClick={handleSave}
+            onClick={tab === "create" ? handleCreate : handleSave}
             className="rounded-xl bg-[#FF5200] px-5 py-2 text-[13px] font-bold text-white hover:bg-[#E04300] disabled:opacity-50 cursor-pointer"
           >
-            {saving ? "Saving..." : "Save Guards"}
+            {saving
+              ? "Please wait..."
+              : tab === "create"
+              ? "Create & Sign In"
+              : "Save Guards"}
           </button>
         </div>
       </div>

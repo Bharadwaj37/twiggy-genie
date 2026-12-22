@@ -42,6 +42,24 @@ export const api = {
       .then((r) => r.json())
       .then((d) => d.users as UserProfile[]),
 
+  createUser: (payload: {
+    name: string;
+    email?: string;
+    diet: Diet;
+    allergens: Allergen[];
+    city: City;
+    budget?: number | null;
+  }) =>
+    fetch("/api/users", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }).then(async (r) => {
+      const data = await r.json();
+      if (!r.ok) throw new Error("Could not create account");
+      return data as { ok: boolean; profile: UserProfile; token: string };
+    }),
+
   getProfile: (userId: string) =>
     req<{ profile: UserProfile }>("/api/profile", userId),
 

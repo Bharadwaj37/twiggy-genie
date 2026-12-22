@@ -433,6 +433,52 @@ class TwiggyStore {
     return user;
   }
 
+  public createUserAccount(input: {
+    name: string;
+    email?: string;
+    diet: UserProfile["diet"];
+    allergens: UserProfile["allergens"];
+    city: City;
+    budget?: number | null;
+  }): UserProfile {
+    const cleanName = input.name.trim().slice(0, 50);
+    const slug = cleanName
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "_")
+      .replace(/^_+|_+$/g, "")
+      .slice(0, 14) || "guest";
+    const id = `u_${slug}_${Date.now().toString(36).slice(-4)}`;
+    const parts = cleanName.split(/\s+/).filter(Boolean);
+    const initials =
+      parts.length >= 2
+        ? `${parts[0][0]}${parts[1][0]}`.toUpperCase()
+        : cleanName.slice(0, 2).toUpperCase();
+    const addr = this.getDefaultAddressForCity(input.city);
+    const token = generateMcpToken(id);
+    const user: UserProfile = {
+      id,
+      name: cleanName,
+      email: input.email?.trim() || `${slug}@twiggy.user`,
+      avatar_initials: initials,
+      diet: input.diet,
+      allergens: Array.from(new Set(input.allergens)),
+      city: input.city,
+      budget: input.budget ?? null,
+      active_address_id: addr.id,
+      addresses: [...DEFAULT_ADDRESSES[input.city]],
+      mcp_token: token,
+    };
+    this.users.set(user.id, user);
+    this.tokenToUserId.set(token, user.id);
+    this.carts.set(user.id, {
+      user_id: user.id,
+      restaurant_id: null,
+      items: [],
+      updated_at: new Date().toISOString(),
+    });
+    return user;
+  }
+
   public removeEphemeralUser(userId: string): void {
     const user = this.users.get(userId);
     if (!user) return;
