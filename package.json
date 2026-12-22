@@ -1,0 +1,22 @@
+{
+  "name": "twiggy-genie",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Twiggy Genie — Food delivery commerce API, authenticated Streamable HTTP MCP server, and streaming AI web agent.",
+  "workspaces": [
+    "server",
+    "web"
+  ],
+  "scripts": {
+    "dev": "npm --workspace=server run dev",
+    "dev:web": "npm --workspace=web run dev",
+    "build": "npm --workspace=web run build && npm --workspace=server run build",
+    "start": "npm --workspace=server run start",
+    "eval": "npm --workspace=server run eval",
+    "test": "npm --workspace=server run test",
+    "typecheck": "npm --workspace=server run typecheck && npm --workspace=web run typecheck"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
