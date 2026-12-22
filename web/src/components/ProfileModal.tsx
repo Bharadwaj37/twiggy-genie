@@ -479,7 +479,7 @@ export function ProfileModal({
           <div>
             <label className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-[#78716C]">
               <MapPin className="h-3.5 w-3.5 text-[#FF5200]" />
-              Saved Delivery Address (Locked Against Prompt Injection)
+              Saved Delivery Address
             </label>
             <div className="mt-2 space-y-1.5">
               {activeProfile.addresses

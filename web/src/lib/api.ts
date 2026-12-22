@@ -11,7 +11,6 @@ import type {
   Order,
   Restaurant,
   SecurityAlert,
-  SecurityLogResponse,
   ToolTrace,
   UserProfile,
 } from "../types";
@@ -196,11 +195,6 @@ export const api = {
     req<{ token: string }>("/api/mcp/rotate-token", userId, {
       method: "POST",
     }),
-
-  getSecurityLog: () =>
-    fetch("/api/demo/security-log").then((r) =>
-      r.json()
-    ) as Promise<SecurityLogResponse>,
 };
 
 export interface StreamHandlers {
