@@ -15,8 +15,9 @@ import {
   updateUserPreferences,
 } from "../lib/commerce.js";
 import { getLlmModeLabel } from "../lib/config.js";
+import { resolveRequestUser, syncAccountProfile } from "../lib/auth.js";
 import { store } from "../lib/store.js";
-import type { Allergen, City, Diet, UserProfile } from "../lib/types.js";
+import type { Allergen, City, Diet } from "../lib/types.js";
 
 const CITIES = [
   "Bengaluru",
@@ -39,27 +40,11 @@ const ALLERGENS = [
 
 const DIETS = ["veg", "jain", "egg", "nonveg"] as const;
 
-function resolveRequestUser(req: Request): UserProfile {
-  const auth = req.headers.authorization;
-  const headerToken = req.headers["x-twiggy-token"];
-  const token =
-    (typeof headerToken === "string" ? headerToken : undefined) ??
-    (typeof auth === "string" ? auth : undefined);
-  if (token) {
-    const found = store.getUserByToken(token);
-    if (found) return found;
-  }
-  const userIdHeader = req.headers["x-user-id"];
-  if (typeof userIdHeader === "string") {
-    const found = store.getUser(userIdHeader);
-    if (found) return found;
-  }
-  const userIdQuery = req.query.user_id;
-  if (typeof userIdQuery === "string") {
-    const found = store.getUser(userIdQuery);
-    if (found) return found;
-  }
-  return store.getUser("u_aarav")!;
+function currentUser(req: Request) {
+  return resolveRequestUser(
+    req as import("../lib/auth.js").AuthedRequest,
+    typeof req.query.user_id === "string" ? req.query.user_id : undefined
+  );
 }
 
 export function createApiRouter(): Router {
@@ -102,7 +87,7 @@ export function createApiRouter(): Router {
   });
 
   router.get("/profile", (req: Request, res: Response) => {
-    const user = resolveRequestUser(req);
+    const user = currentUser(req);
     const { mcp_token: _hidden, ...safeProfile } = user;
     res.json({
       profile: safeProfile,
@@ -125,8 +110,9 @@ export function createApiRouter(): Router {
       res.status(400).json({ error: parsed.error.flatten() });
       return;
     }
-    const user = resolveRequestUser(req);
+    const user = currentUser(req);
     updateUserPreferences(user, parsed.data);
+    void syncAccountProfile(user.id);
     const { mcp_token: _hidden, ...safeProfile } = user;
     res.json({
       profile: safeProfile,
@@ -137,7 +123,7 @@ export function createApiRouter(): Router {
 
   // Expose full MCP token for the authenticated demo user's "Connect AI Assistant" panel
   router.get("/mcp/info", (req: Request, res: Response) => {
-    const user = resolveRequestUser(req);
+    const user = currentUser(req);
     const baseUrl =
       process.env.PUBLIC_BASE_URL?.replace(/\/$/, "") ||
       `${req.protocol}://${req.get("host")}`;
@@ -152,14 +138,15 @@ export function createApiRouter(): Router {
   });
 
   router.post("/mcp/rotate-token", (req: Request, res: Response) => {
-    const user = resolveRequestUser(req);
+    const user = currentUser(req);
     const next = store.rotateUserToken(user.id);
+    void syncAccountProfile(user.id);
     res.json({ user_id: user.id, token: next });
   });
 
   // Restaurants
   router.get("/restaurants", (req: Request, res: Response) => {
-    const user = resolveRequestUser(req);
+    const user = currentUser(req);
     const city = typeof req.query.city === "string" ? (req.query.city as City) : undefined;
     const cuisine = typeof req.query.cuisine === "string" ? req.query.cuisine : undefined;
     const query = typeof req.query.q === "string" ? req.query.q : undefined;
@@ -180,7 +167,7 @@ export function createApiRouter(): Router {
   });
 
   router.get("/restaurants/:id/menu", (req: Request, res: Response) => {
-    const user = resolveRequestUser(req);
+    const user = currentUser(req);
     const respectProfile = req.query.respect_profile !== "false";
     const menu = getMenu(user, String(req.params.id), {
       search: typeof req.query.q === "string" ? req.query.q : undefined,
@@ -203,7 +190,7 @@ export function createApiRouter(): Router {
 
   // Dishes cross-search
   router.get("/dishes", (req: Request, res: Response) => {
-    const user = resolveRequestUser(req);
+    const user = currentUser(req);
     const allergensParam =
       typeof req.query.exclude_allergens === "string" && req.query.exclude_allergens.trim()
         ? (req.query.exclude_allergens.split(",").filter(Boolean) as Allergen[])
@@ -229,7 +216,7 @@ export function createApiRouter(): Router {
 
   // Cart endpoints
   router.get("/cart", (req: Request, res: Response) => {
-    res.json(getCartView(resolveRequestUser(req)));
+    res.json(getCartView(currentUser(req)));
   });
 
   router.post("/cart/items", (req: Request, res: Response) => {
@@ -243,7 +230,7 @@ export function createApiRouter(): Router {
       res.status(400).json({ error: parsed.error.flatten() });
       return;
     }
-    const result = addToCart(resolveRequestUser(req), parsed.data.dish_id, parsed.data.quantity, {
+    const result = addToCart(currentUser(req), parsed.data.dish_id, parsed.data.quantity, {
       allow_switch_restaurant: parsed.data.allow_switch_restaurant,
     });
     if (!result.ok) {
@@ -261,7 +248,7 @@ export function createApiRouter(): Router {
       return;
     }
     const result = updateCartItem(
-      resolveRequestUser(req),
+      currentUser(req),
       String(req.params.dishId),
       parsed.data.quantity
     );
@@ -273,12 +260,12 @@ export function createApiRouter(): Router {
   });
 
   router.delete("/cart", (req: Request, res: Response) => {
-    res.json({ ok: true, cart: clearCart(resolveRequestUser(req)) });
+    res.json({ ok: true, cart: clearCart(currentUser(req)) });
   });
 
   // Checkout / Orders
   router.post("/orders/prepare", (req: Request, res: Response) => {
-    const result = prepareOrder(resolveRequestUser(req));
+    const result = prepareOrder(currentUser(req));
     if (!result.ok) {
       res.status(400).json(result);
       return;
@@ -298,7 +285,7 @@ export function createApiRouter(): Router {
       res.status(400).json({ error: parsed.error.flatten() });
       return;
     }
-    const result = placeOrder(resolveRequestUser(req), parsed.data);
+    const result = placeOrder(currentUser(req), parsed.data);
     if (!result.ok) {
       res.status(400).json(result);
       return;
@@ -307,12 +294,12 @@ export function createApiRouter(): Router {
   });
 
   router.get("/orders", (req: Request, res: Response) => {
-    const orders = listUserOrders(resolveRequestUser(req));
+    const orders = listUserOrders(currentUser(req));
     res.json({ count: orders.length, orders });
   });
 
   router.get("/orders/:orderId", (req: Request, res: Response) => {
-    const order = getUserOrder(resolveRequestUser(req), String(req.params.orderId));
+    const order = getUserOrder(currentUser(req), String(req.params.orderId));
     if (!order) {
       res.status(404).json({ error: `Order ${req.params.orderId} not found` });
       return;
@@ -321,7 +308,7 @@ export function createApiRouter(): Router {
   });
 
   router.post("/orders/:orderId/advance", (req: Request, res: Response) => {
-    const user = resolveRequestUser(req);
+    const user = currentUser(req);
     const existing = getUserOrder(user, String(req.params.orderId));
     if (!existing) {
       res.status(404).json({ error: `Order ${req.params.orderId} not found` });
@@ -332,7 +319,7 @@ export function createApiRouter(): Router {
   });
 
   router.post("/orders/:orderId/toggle-sim", (req: Request, res: Response) => {
-    const user = resolveRequestUser(req);
+    const user = currentUser(req);
     const existing = getUserOrder(user, String(req.params.orderId));
     if (!existing) {
       res.status(404).json({ error: `Order ${req.params.orderId} not found` });
@@ -343,7 +330,7 @@ export function createApiRouter(): Router {
   });
 
   router.post("/orders/:orderId/cancel", (req: Request, res: Response) => {
-    const result = store.cancelOrder(String(req.params.orderId), resolveRequestUser(req).id);
+    const result = store.cancelOrder(String(req.params.orderId), currentUser(req).id);
     if (!result.ok) {
       res.status(400).json(result);
       return;
@@ -389,7 +376,7 @@ export function createApiRouter(): Router {
   });
 
   router.post("/demo/reset", (req: Request, res: Response) => {
-    const user = resolveRequestUser(req);
+    const user = currentUser(req);
     store.resetUserState(user.id);
     res.json({ ok: true, cart: getCartView(user), orders: [] });
   });

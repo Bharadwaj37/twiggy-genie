@@ -1,4 +1,4 @@
-import { Bot, Flame, MapPin, Store, UserCheck } from "lucide-react";
+import { Bot, Flame, LogIn, MapPin, Store, UserCheck } from "lucide-react";
 import type { City, UserProfile } from "../types";
 
 const CITIES: City[] = [
@@ -12,14 +12,18 @@ const CITIES: City[] = [
 
 export function Header({
   profile,
+  signedIn,
   onCityChange,
   onOpenProfile,
+  onOpenAuth,
   onOpenConnect,
   onOpenCatalogue,
 }: {
   profile: UserProfile | null;
+  signedIn: boolean;
   onCityChange: (city: City) => void;
   onOpenProfile: () => void;
+  onOpenAuth: () => void;
   onOpenConnect: () => void;
   onOpenCatalogue: () => void;
 }) {
@@ -86,16 +90,19 @@ export function Header({
           <span className="hidden sm:inline">Connect an assistant</span>
         </button>
 
-        {/* Profile pill */}
-        {profile && (
+        {/* Account / Sign in */}
+        {signedIn && profile ? (
           <button
             type="button"
             onClick={onOpenProfile}
             className="inline-flex items-center gap-2 rounded-xl border border-[#EDE4D8] bg-white/90 pl-1.5 pr-2.5 py-1 text-[12px] shadow-sm hover:border-[#FF5200]/50 transition-colors cursor-pointer"
-            title="Account and safety settings"
+            title={`${profile.name} — Account and safety settings`}
           >
             <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-gradient-to-br from-[#FF8A3D] to-[#E04300] text-[10.5px] font-extrabold text-white">
               {profile.avatar_initials}
+            </span>
+            <span className="hidden md:inline max-w-[120px] truncate font-bold text-[#141413]">
+              {profile.name}
             </span>
             <span className="hidden xl:flex items-center gap-1 font-semibold text-[#141413]">
               <UserCheck className="h-3 w-3 text-[#0D8A52]" />
@@ -106,6 +113,15 @@ export function Header({
                 </span>
               )}
             </span>
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={onOpenAuth}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#FF7A2F] to-[#FF5200] px-3 py-1.5 text-[12px] font-bold text-white shadow-[0_4px_12px_rgba(255,82,0,0.28)] transition-all hover:from-[#FF5200] hover:to-[#D93800] cursor-pointer"
+          >
+            <LogIn className="h-3.5 w-3.5" />
+            <span>Sign in</span>
           </button>
         )}
       </div>

@@ -15,14 +15,18 @@ const CUISINE_CHIPS = [
 
 export function PortalHero({
   profile,
+  signedIn,
   featuredDishes,
+  cartQtyByDish,
   onSelectPrompt,
   onAddDish,
   addingDishId,
   starterPrompts,
 }: {
   profile: UserProfile | null;
+  signedIn: boolean;
   featuredDishes: Dish[];
+  cartQtyByDish?: Record<string, number>;
   onSelectPrompt: (text: string) => void;
   onAddDish: (dish: Dish) => void;
   addingDishId: string | null;
@@ -51,11 +55,11 @@ export function PortalHero({
 
             <h1 className="mt-4 text-[30px] sm:text-[38px] font-extrabold tracking-tight leading-[1.1]">
               What are you craving
-              {profile ? (
+              {signedIn && profile ? (
                 <>
                   ,{" "}
                   <span className="bg-gradient-to-r from-[#FF9A4D] via-[#FF5200] to-amber-300 bg-clip-text text-transparent">
-                    {profile.name.split(" ")[0]}
+                    {profile.name}
                   </span>
                 </>
               ) : (
@@ -70,8 +74,8 @@ export function PortalHero({
               computes live kitchen-to-door ETAs, and confirms before ordering.
             </p>
 
-            {/* Active safety pills */}
-            {profile && (
+            {/* Active safety pills (shown for signed-in accounts) */}
+            {signedIn && profile && (
               <div className="mt-4 flex flex-wrap items-center justify-center sm:justify-start gap-2">
                 <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/35 bg-emerald-500/15 px-3 py-1 text-[11.5px] font-bold text-emerald-200">
                   <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
@@ -165,6 +169,7 @@ export function PortalHero({
                 key={d.id}
                 dish={d}
                 index={idx}
+                inCartQty={cartQtyByDish?.[d.id] ?? 0}
                 onAdd={onAddDish}
                 adding={addingDishId === d.id}
               />

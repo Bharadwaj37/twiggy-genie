@@ -350,7 +350,9 @@ class TwiggyStore {
   }
 
   public listUsers(): Omit<UserProfile, "mcp_token">[] {
-    return Array.from(this.users.values()).map(({ mcp_token: _t, ...rest }) => rest);
+    return Array.from(this.users.values())
+      .filter((u) => u.email.endsWith("@twiggy.demo"))
+      .map(({ mcp_token: _t, ...rest }) => rest);
   }
 
   public getUser(userId: string): UserProfile | undefined {
@@ -497,6 +499,41 @@ class TwiggyStore {
         this.orders.delete(oid);
       }
     }
+  }
+
+  /** Restore a persisted real account (profile, MCP token, cart, orders) on boot. */
+  public hydrateAccount(
+    user: UserProfile,
+    state?: { cart?: CartRecord | null; orders?: Order[] }
+  ): void {
+    this.users.set(user.id, user);
+    this.tokenToUserId.set(user.mcp_token, user.id);
+    const cart = state?.cart;
+    this.carts.set(user.id, {
+      user_id: user.id,
+      restaurant_id: cart?.restaurant_id ?? null,
+      items: (cart?.items as CartItem[] | undefined) ?? [],
+      updated_at: cart?.updated_at ?? new Date().toISOString(),
+    });
+    for (const order of state?.orders ?? []) {
+      if (order.user_id === user.id && this.orders.has(order.id) === false) {
+        this.orders.set(order.id, order);
+      }
+    }
+  }
+
+  public getOrdersForUser(userId: string): Order[] {
+    return Array.from(this.orders.values())
+      .filter((o) => o.user_id === userId)
+      .sort((a, b) => b.created_at.localeCompare(a.created_at));
+  }
+
+  public replaceUserMcpToken(userId: string, token: string): void {
+    const user = this.users.get(userId);
+    if (!user) return;
+    this.tokenToUserId.delete(user.mcp_token);
+    user.mcp_token = token;
+    this.tokenToUserId.set(token, userId);
   }
 
   public getActiveAddress(user: UserProfile): SavedAddress {

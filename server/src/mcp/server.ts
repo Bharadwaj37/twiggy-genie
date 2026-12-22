@@ -16,6 +16,7 @@ import {
   updateCartItem,
   updateUserPreferences,
 } from "../lib/commerce.js";
+import { persistStateAfterMutation, syncAccountProfile } from "../lib/auth.js";
 import { store } from "../lib/store.js";
 import type { Allergen, City, Diet, UserProfile } from "../lib/types.js";
 
@@ -124,7 +125,7 @@ export const MCP_TOOL_CATALOG: ToolCatalogEntry[] = [
     category: "cart",
     safety_level: "gated",
     description:
-      "Add a dish (e.g. D0001) to cart. Blocks closed restaurants, allergens, and diet conflicts.",
+      "Add a dish (e.g. D0001) to cart. Stacks quantities for the same dish, keeps multiple dishes from the same restaurant, and requires allow_switch_restaurant=true to switch restaurants. Blocks closed restaurants, allergens, and diet conflicts.",
     parameters: ["dish_id", "quantity?", "allow_switch_restaurant?"],
   },
   {
@@ -239,6 +240,7 @@ export function createTwiggyMcpServer(user: UserProfile): McpServer {
         budget: args.budget,
         active_address_id: args.active_address_id,
       });
+      void syncAccountProfile(user.id);
       const { mcp_token: _hidden, ...profile } = user;
       return jsonContent({
         ok: true,
@@ -400,7 +402,7 @@ export function createTwiggyMcpServer(user: UserProfile): McpServer {
   // 7. add_to_cart
   server.tool(
     "add_to_cart",
-    "Add a dish (by dish_id e.g. D0001) to the user's cart. Strictly rejects closed restaurants, allergen conflicts, and diet violations.",
+    "Add a dish (by dish_id e.g. D0001) to the user's cart. Stacks quantities for the same dish and keeps multiple dishes from the same restaurant. Refuses switching restaurants unless allow_switch_restaurant=true. Strictly rejects closed restaurants, allergen conflicts, and diet violations.",
     {
       dish_id: z.string().describe("Dish ID such as D0001"),
       quantity: z.number().int().min(1).max(50).optional().default(1),
@@ -563,6 +565,9 @@ export async function handleMcpPost(req: Request, res: Response): Promise<void> 
     res.on("close", () => {
       void transport.close();
       void server.close();
+    });
+    res.on("finish", () => {
+      if (res.statusCode < 400) persistStateAfterMutation(user.id);
     });
 
     await server.connect(transport);

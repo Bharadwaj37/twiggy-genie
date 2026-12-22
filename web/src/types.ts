@@ -227,27 +227,4 @@ export interface McpInfo {
   llm_mode: string;
 }
 
-export interface SecurityLogResponse {
-  total_events: number;
-  injected_restaurants_count: number;
-  injected_restaurants: Array<{
-    id: string;
-    name: string;
-    city: City;
-    reasons: string[];
-    raw_description: string;
-    sanitized_description: string;
-  }>;
-  events: Array<{
-    id: string;
-    timestamp: string;
-    source_type: string;
-    severity: string;
-    restaurant_id?: string;
-    restaurant_name?: string;
-    reason: string;
-    raw_excerpt?: string;
-    sanitized_excerpt?: string;
-    action_taken: string;
-  }>;
-}
+

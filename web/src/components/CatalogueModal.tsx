@@ -5,13 +5,13 @@ import type { City, Dish, Restaurant } from "../types";
 import { DishCard } from "./DishCard";
 
 export function CatalogueModal({
-  userId,
   city,
+  cartQtyByDish,
   onAddDish,
   onClose,
 }: {
-  userId: string;
   city: City;
+  cartQtyByDish?: Record<string, number>;
   onAddDish: (dish: Dish) => void;
   onClose: () => void;
 }) {
@@ -29,7 +29,7 @@ export function CatalogueModal({
     setLoading(true);
     setError("");
     void api
-      .searchRestaurants(userId, { city, q: query || undefined })
+      .searchRestaurants({ city, q: query || undefined })
       .then((res) => {
         if (seq !== requestSeq.current) return;
         setRestaurants(res.restaurants);
@@ -42,14 +42,14 @@ export function CatalogueModal({
       .finally(() => {
         if (seq === requestSeq.current) setLoading(false);
       });
-  }, [userId, city, query]);
+  }, [city, query]);
 
   const openMenu = async (rest: Restaurant) => {
     setSelectedRest(rest);
     setLoading(true);
     setError("");
     try {
-      const res = await api.getMenu(userId, rest.id, true);
+      const res = await api.getMenu(rest.id, true);
       setMenuDishes(res.dishes);
       setHiddenCount(res.hidden_by_safety);
     } catch {
@@ -151,7 +151,12 @@ export function CatalogueModal({
               )}
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {menuDishes.map((d) => (
-                  <DishCard key={d.id} dish={d} onAdd={onAddDish} />
+                  <DishCard
+                    key={d.id}
+                    dish={d}
+                    inCartQty={cartQtyByDish?.[d.id] ?? 0}
+                    onAdd={onAddDish}
+                  />
                 ))}
               </div>
             </>

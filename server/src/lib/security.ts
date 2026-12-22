@@ -6,6 +6,10 @@ const SECRET =
     ? process.env.TOKEN_SECRET.trim()
     : crypto.randomBytes(32).toString("hex");
 
+export function getSecret(): string {
+  return SECRET;
+}
+
 interface InjectionPattern {
   label: string;
   regex: RegExp;

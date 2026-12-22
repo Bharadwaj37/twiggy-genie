@@ -16,6 +16,7 @@ import {
   X,
 } from "lucide-react";
 import { ActivityDetails } from "./components/ActivityDetails";
+import { AuthScreen } from "./components/AuthScreen";
 import { CartPanel } from "./components/CartPanel";
 import { CatalogueModal } from "./components/CatalogueModal";
 import { ConnectModal } from "./components/ConnectModal";
@@ -26,7 +27,7 @@ import { Header } from "./components/Header";
 import { MarkdownLite } from "./components/MarkdownLite";
 import { PortalHero } from "./components/PortalHero";
 import { ProfileModal } from "./components/ProfileModal";
-import { api, streamChat } from "./lib/api";
+import { api, streamChat, type AuthConfig, type AuthMeResponse } from "./lib/api";
 import type {
   Allergen,
   CartView,
@@ -118,27 +119,34 @@ const newId = () =>
   `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
 export default function App() {
-  const [users, setUsers] = useState<UserProfile[]>([]);
-  const [userId, setUserId] = useState("u_aarav");
-  const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [me, setMe] = useState<AuthMeResponse | null | undefined>(undefined);
+  const [guestProfile, setGuestProfile] = useState<UserProfile | null>(null);
+  const [authOpen, setAuthOpen] = useState<boolean>(() => {
+    const params = new URLSearchParams(window.location.search);
+    return ["reset", "verify", "auth_error"].some((k) => params.has(k));
+  });
+  const [authConfig, setAuthConfig] = useState<AuthConfig>({
+    google_enabled: false,
+  });
+  const [devVerifyLink, setDevVerifyLink] = useState<string | null>(null);
+  const signedIn = Boolean(me);
+  const profile = me?.profile ?? guestProfile;
+  const userId = me?.profile.id ?? guestProfile?.id ?? "guest";
   const [cart, setCart] = useState<CartView | null>(null);
   const [orders, setOrders] = useState<Order[]>([]);
   const [featuredDishes, setFeaturedDishes] = useState<Dish[]>([]);
 
-  const [sessions, setSessions] = useState<ChatSession[]>(
-    () => loadSavedSessions("u_aarav").sessions
-  );
+  const [sessions, setSessions] = useState<ChatSession[]>([]);
   const [activeSessionId, setActiveSessionId] = useState<string>(
-    () => loadSavedSessions("u_aarav").activeId
+    () => `chat-${Date.now()}`
   );
-  const [messages, setMessages] = useState<ChatMessage[]>(
-    () => loadSavedSessions("u_aarav").activeMessages
-  );
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [addingDishId, setAddingDishId] = useState<string | null>(null);
   const [confirmingMsgId, setConfirmingMsgId] = useState<string | null>(null);
+  const [switchConfirmDish, setSwitchConfirmDish] = useState<Dish | null>(null);
 
   const [rightTab, setRightTab] = useState<"cart" | "orders">("cart");
   const [mobilePanelOpen, setMobilePanelOpen] = useState(false);
@@ -168,40 +176,86 @@ export default function App() {
     requestAnimationFrame(() => cartToggleRef.current?.focus());
   }, []);
 
-  const refreshState = useCallback(async (uid: string) => {
+  const refreshState = useCallback(async (isSignedIn: boolean) => {
     const [profRes, cartRes, ordRes, featRes] = await Promise.all([
-      api.getProfile(uid),
-      api.getCart(uid),
-      api.listOrders(uid),
-      api.getFeaturedDishes(uid),
+      api.getProfile(),
+      api.getCart(),
+      api.listOrders(),
+      api.getFeaturedDishes(),
     ]);
-    setProfile(profRes.profile);
+    if (isSignedIn) {
+      setMe((prev) => (prev ? { ...prev, profile: profRes.profile } : prev));
+    } else {
+      setGuestProfile(profRes.profile);
+    }
     setCart(cartRes);
     setOrders(ordRes.orders);
     setFeaturedDishes(featRes.dishes ?? []);
   }, []);
 
   useEffect(() => {
+    try {
+      localStorage.removeItem("twiggy_sessions_v1_guest");
+      localStorage.removeItem("twiggy_active_session_v1_guest");
+    } catch {
+      // Ignore storage errors
+    }
+
+    void api.getAuthConfig().then(setAuthConfig).catch(() => {});
     void api
-      .listUsers()
-      .then(setUsers)
-      .catch(() => pushToast("error", "Could not load demo accounts"));
+      .getMe()
+      .then((res) => {
+        setMe(res);
+      })
+      .catch(() => {
+        setMe(null);
+      });
+
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("verified") === "1") {
+      pushToast("success", "Email verified — welcome to Twiggy Genie!");
+    } else if (params.get("signed_in") === "1") {
+      pushToast("success", "Signed in with Google");
+    } else if (params.get("auth_error")) {
+      pushToast("error", "Google sign-in could not be completed. Please try again.");
+    }
+    // Clean OAuth/verification query params from the address bar (keep reset/verify for AuthScreen).
+    if (["verified", "signed_in", "auth_error"].some((k) => params.has(k))) {
+      for (const k of ["verified", "signed_in", "auth_error"]) params.delete(k);
+      const qs = params.toString();
+      window.history.replaceState({}, "", `${window.location.pathname}${qs ? `?${qs}` : ""}`);
+    }
   }, [pushToast]);
 
   useEffect(() => {
-    void refreshState(userId).catch((err: unknown) =>
+    if (me === undefined) return;
+    if (me) {
+      const loaded = loadSavedSessions(me.profile.id);
+      setSessions(loaded.sessions);
+      setActiveSessionId(loaded.activeId);
+      setMessages(loaded.activeMessages);
+    } else {
+      // Guest session: strictly ephemeral in memory, never load from localStorage.
+      setSessions([]);
+      setActiveSessionId(`chat-${Date.now()}`);
+      setMessages([]);
+      setHistoryOpen(false);
+    }
+    void refreshState(Boolean(me)).catch((err: unknown) =>
       pushToast(
         "error",
-        err instanceof Error ? err.message : "Could not load account state"
+        err instanceof Error ? err.message : "Could not load state"
       )
     );
-  }, [userId, refreshState, pushToast]);
+  }, [me?.profile.id, me === undefined, refreshState, pushToast]);
 
-  // Persist current chat session automatically so history survives reloads until user starts a new chat
+  // Persist chat sessions ONLY for signed-in accounts. Guests never save data.
   useEffect(() => {
+    if (!me) return;
     if (messages.some((m) => m.streaming)) return;
+    const accountId = me.profile.id;
     try {
-      localStorage.setItem(`twiggy_active_session_v1_${userId}`, activeSessionId);
+      localStorage.setItem(`twiggy_active_session_v1_${accountId}`, activeSessionId);
       if (messages.length === 0) return;
       const firstUser = messages.find((m) => m.role === "user")?.content ?? "Saved chat";
       const title = firstUser.length > 48 ? `${firstUser.slice(0, 48)}…` : firstUser;
@@ -214,25 +268,26 @@ export default function App() {
           messages,
         };
         const next = [updated, ...rest].slice(0, 25);
-        localStorage.setItem(`twiggy_sessions_v1_${userId}`, JSON.stringify(next));
+        localStorage.setItem(`twiggy_sessions_v1_${accountId}`, JSON.stringify(next));
         return next;
       });
     } catch {
       // Ignore storage quota errors
     }
-  }, [messages, activeSessionId, userId]);
+  }, [messages, activeSessionId, me]);
 
   // Escape closes the topmost overlay and returns focus to the trigger.
   useEffect(() => {
-    if (!mobilePanelOpen && !modal) return;
+    if (!mobilePanelOpen && !modal && !switchConfirmDish) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
-      if (modal) setModal(null);
+      if (switchConfirmDish) setSwitchConfirmDish(null);
+      else if (modal) setModal(null);
       else closeMobilePanel();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [mobilePanelOpen, modal, closeMobilePanel]);
+  }, [mobilePanelOpen, modal, switchConfirmDish, closeMobilePanel]);
 
   // Keep the composer usable for multi-line prompts without manual resizing.
   useLayoutEffect(() => {
@@ -249,7 +304,7 @@ export default function App() {
     );
     if (!hasActive) return;
     const timer = setInterval(() => {
-      void api.listOrders(userId).then((r) => setOrders(r.orders));
+      void api.listOrders().then((r) => setOrders(r.orders));
     }, 3500);
     return () => clearInterval(timer);
   }, [orders, userId]);
@@ -306,7 +361,6 @@ export default function App() {
 
     try {
       await streamChat(
-        userId,
         text,
         {
           onToken: (chunk) => {
@@ -355,11 +409,15 @@ export default function App() {
           patchAssistant((m) => ({ ...m, diet_conflict: conflict }));
         },
         onProfile: (nextProfile) => {
-          setProfile(nextProfile);
+          if (signedIn) {
+            setMe((prev) => (prev ? { ...prev, profile: nextProfile } : prev));
+          } else {
+            setGuestProfile(nextProfile);
+          }
         },
         onOrder: (order: Order) => {
           patchAssistant((m) => ({ ...m, order }));
-          void api.listOrders(userId).then((r) => setOrders(r.orders));
+          void api.listOrders().then((r) => setOrders(r.orders));
         },
         onCart: (nextCart: CartView) => {
           setCart(nextCart);
@@ -401,13 +459,33 @@ export default function App() {
     }
   };
 
-  const handleAddDish = async (dish: Dish) => {
+  const handleAddDish = async (dish: Dish, allowSwitchRestaurant = false) => {
+    if (
+      !allowSwitchRestaurant &&
+      cart &&
+      cart.items.length > 0 &&
+      cart.restaurant_id &&
+      cart.restaurant_id !== dish.restaurant_id
+    ) {
+      setSwitchConfirmDish(dish);
+      return;
+    }
+
     setAddingDishId(dish.id);
     try {
-      const res = await api.addToCart(userId, dish.id, 1, true);
+      const res = await api.addToCart(dish.id, 1, allowSwitchRestaurant);
       setCart(res.cart);
       setRightTab("cart");
-      pushToast("success", `Added ${dish.name} (₹${dish.price}) to cart`);
+      const updatedQty =
+        res.cart.items.find((i) => i.dish_id === dish.id)?.quantity ?? 1;
+      pushToast(
+        "success",
+        allowSwitchRestaurant
+          ? `Switched to ${dish.restaurant_name} and added ${dish.name}`
+          : updatedQty > 1
+          ? `Added another ${dish.name} (qty ${updatedQty})`
+          : `Added ${dish.name} (₹${dish.price}) to cart`
+      );
     } catch (err) {
       pushToast(
         "error",
@@ -415,12 +493,13 @@ export default function App() {
       );
     } finally {
       setAddingDishId(null);
+      setSwitchConfirmDish(null);
     }
   };
 
   const handleUpdateQty = async (dishId: string, qty: number) => {
     try {
-      const res = await api.updateCartItem(userId, dishId, qty);
+      const res = await api.updateCartItem(dishId, qty);
       setCart(res.cart);
     } catch (err) {
       pushToast(
@@ -432,7 +511,7 @@ export default function App() {
 
   const handleClearCart = async () => {
     try {
-      const res = await api.clearCart(userId);
+      const res = await api.clearCart();
       setCart(res.cart);
       pushToast("info", "Cart cleared");
     } catch (err) {
@@ -452,7 +531,7 @@ export default function App() {
   ) => {
     setConfirmingMsgId(msgId);
     try {
-      const res = await api.placeOrder(userId, {
+      const res = await api.placeOrder({
         confirmation_token: quote.confirmation_token,
         user_confirmed: true,
         high_value_confirmed: highValueConfirmed,
@@ -465,8 +544,11 @@ export default function App() {
             : m
         )
       );
-      setOrders((prev) => [res.order, ...prev]);
-      const emptyCart = await api.getCart(userId);
+      setOrders((prev) => [
+        res.order,
+        ...prev.filter((o) => o.id !== res.order.id),
+      ]);
+      const emptyCart = await api.getCart();
       setCart(emptyCart);
       setRightTab("orders");
       pushToast("success", `Order ${res.order.id} placed! Tracking live.`);
@@ -491,7 +573,7 @@ export default function App() {
 
   const handleAdvanceOrder = async (orderId: string) => {
     try {
-      const res = await api.advanceOrder(userId, orderId);
+      const res = await api.advanceOrder(orderId);
       setOrders((prev) => prev.map((o) => (o.id === orderId ? res.order : o)));
     } catch (err) {
       pushToast("error", err instanceof Error ? err.message : "Could not advance order");
@@ -500,7 +582,7 @@ export default function App() {
 
   const handleToggleSim = async (orderId: string) => {
     try {
-      const res = await api.toggleOrderSim(userId, orderId);
+      const res = await api.toggleOrderSim(orderId);
       setOrders((prev) => prev.map((o) => (o.id === orderId ? res.order : o)));
     } catch (err) {
       pushToast("error", err instanceof Error ? err.message : "Could not toggle simulator");
@@ -509,7 +591,7 @@ export default function App() {
 
   const handleCancelOrder = async (orderId: string) => {
     try {
-      const res = await api.cancelOrder(userId, orderId);
+      const res = await api.cancelOrder(orderId);
       setOrders((prev) => prev.map((o) => (o.id === orderId ? res.order : o)));
       pushToast("info", `Order ${orderId} cancelled`);
     } catch (err) {
@@ -522,10 +604,14 @@ export default function App() {
 
   const handleCityChange = async (city: City) => {
     try {
-      const res = await api.updateProfile(userId, { city });
-      setProfile(res.profile);
+      const res = await api.updateProfile({ city });
+      if (signedIn) {
+        setMe((prev) => (prev ? { ...prev, profile: res.profile } : prev));
+      } else {
+        setGuestProfile(res.profile);
+      }
       setCart(res.cart);
-      void api.getFeaturedDishes(userId, city).then((f) => setFeaturedDishes(f.dishes ?? []));
+      void api.getFeaturedDishes(city).then((f) => setFeaturedDishes(f.dishes ?? []));
       pushToast("info", `Switched delivery city to ${city}`);
     } catch (err) {
       pushToast("error", err instanceof Error ? err.message : "Could not change city");
@@ -540,8 +626,12 @@ export default function App() {
     active_address_id: string;
   }) => {
     try {
-      const res = await api.updateProfile(userId, patch);
-      setProfile(res.profile);
+      const res = await api.updateProfile(patch);
+      if (signedIn) {
+        setMe((prev) => (prev ? { ...prev, profile: res.profile } : prev));
+      } else {
+        setGuestProfile(res.profile);
+      }
       setCart(res.cart);
       pushToast("success", "Safety guards updated");
     } catch (err) {
@@ -555,33 +645,39 @@ export default function App() {
     setActiveSessionId(nextId);
     setMessages([]);
     setHistoryOpen(false);
-    try {
-      localStorage.setItem(`twiggy_active_session_v1_${userId}`, nextId);
-    } catch {
-      // Ignore
+    if (signedIn) {
+      try {
+        localStorage.setItem(`twiggy_active_session_v1_${userId}`, nextId);
+      } catch {
+        // Ignore
+      }
     }
     requestAnimationFrame(() => inputRef.current?.focus());
-  }, [userId]);
+  }, [signedIn, userId]);
 
   const handleLoadSession = (session: ChatSession) => {
     if (busyRef.current) return;
     setActiveSessionId(session.id);
     setMessages(session.messages.map((m) => ({ ...m, streaming: false })));
     setHistoryOpen(false);
-    try {
-      localStorage.setItem(`twiggy_active_session_v1_${userId}`, session.id);
-    } catch {
-      // Ignore
+    if (signedIn) {
+      try {
+        localStorage.setItem(`twiggy_active_session_v1_${userId}`, session.id);
+      } catch {
+        // Ignore
+      }
     }
   };
 
   const handleDeleteSession = (sessionId: string) => {
     setSessions((prev) => {
       const next = prev.filter((s) => s.id !== sessionId);
-      try {
-        localStorage.setItem(`twiggy_sessions_v1_${userId}`, JSON.stringify(next));
-      } catch {
-        // Ignore
+      if (signedIn) {
+        try {
+          localStorage.setItem(`twiggy_sessions_v1_${userId}`, JSON.stringify(next));
+        } catch {
+          // Ignore
+        }
       }
       return next;
     });
@@ -590,44 +686,142 @@ export default function App() {
     }
   };
 
-  const handleSwitchUser = (nextUserId: string) => {
-    const loaded = loadSavedSessions(nextUserId);
-    setUserId(nextUserId);
+  const handleSignedIn = (nextMe: AuthMeResponse) => {
+    setMe(nextMe);
+    setAuthOpen(false);
+    setDevVerifyLink(nextMe.dev_verification_link ?? null);
+    const loaded = loadSavedSessions(nextMe.profile.id);
     setSessions(loaded.sessions);
     setActiveSessionId(loaded.activeId);
     setMessages(loaded.activeMessages);
     setHistoryOpen(false);
     setRightTab("cart");
-    pushToast("info", "Switched account");
+    if (nextMe.dev_verification_link) {
+      pushToast("info", `Welcome, ${nextMe.profile.name}! Please verify your email using the banner above.`);
+    } else {
+      pushToast("success", `Welcome, ${nextMe.profile.name}!`);
+    }
   };
 
-  const handleCreateAccount = async (payload: {
-    name: string;
-    email?: string;
-    diet: Diet;
-    allergens: Allergen[];
-    city: City;
-    budget: number | null;
-  }) => {
-    const res = await api.createUser(payload);
-    const updatedUsers = await api.listUsers();
-    setUsers(updatedUsers);
-    handleSwitchUser(res.profile.id);
-    pushToast("success", `Welcome, ${res.profile.name}! Account & MCP token created.`);
+  const handleSignOut = async () => {
+    try {
+      await api.logout();
+    } catch {
+      // Clear locally even if the network dropped.
+    }
+    api.resetGuestId();
+    setModal(null);
+    setMe(null);
+    setGuestProfile(null);
+    setDevVerifyLink(null);
+    setMessages([]);
+    setSessions([]);
+    setCart(null);
+    setOrders([]);
+    setRightTab("cart");
+    pushToast("info", "Signed out — browsing as guest (nothing saved)");
   };
 
   const itemCount = cart?.item_count ?? 0;
+  const cartQtyByDish: Record<string, number> = {};
+  for (const item of cart?.items ?? []) {
+    cartQtyByDish[item.dish_id] = item.quantity;
+  }
+
+  if (me === undefined) {
+    return (
+      <div className="auth-hero flex min-h-screen items-center justify-center text-white">
+        <div className="flex items-center gap-2.5 text-[15px] font-bold">
+          <Sparkles className="h-5 w-5 animate-pulse" /> Loading Twiggy Genie…
+        </div>
+      </div>
+    );
+  }
+
+  if (authOpen) {
+    return (
+      <AuthScreen
+        authConfig={authConfig}
+        onSignedIn={handleSignedIn}
+        onCancel={() => {
+          setAuthOpen(false);
+          const params = new URLSearchParams(window.location.search);
+          if (["reset", "verify", "auth_error"].some((k) => params.has(k))) {
+            for (const k of ["reset", "verify", "auth_error"]) params.delete(k);
+            const qs = params.toString();
+            window.history.replaceState({}, "", `${window.location.pathname}${qs ? `?${qs}` : ""}`);
+          }
+        }}
+      />
+    );
+  }
 
   return (
     <div className="app-shell flex h-screen flex-col overflow-hidden bg-[#FAF8F5]">
       <CurtainIntro />
       <Header
         profile={profile}
+        signedIn={signedIn}
         onCityChange={handleCityChange}
         onOpenProfile={() => setModal("profile")}
+        onOpenAuth={() => setAuthOpen(true)}
         onOpenConnect={() => setModal("connect")}
         onOpenCatalogue={() => setModal("catalogue")}
       />
+
+      {!signedIn && (
+        <div className="flex flex-wrap items-center justify-center gap-2 border-b border-amber-200/80 bg-amber-50/95 px-4 py-1.5 text-[12px] text-amber-900">
+          <Info className="h-3.5 w-3.5 shrink-0 text-amber-600" />
+          <span>
+            Browsing as <strong>guest</strong> — chats, cart and orders are{" "}
+            <strong>not saved</strong>.
+          </span>
+          <button
+            type="button"
+            onClick={() => setAuthOpen(true)}
+            className="font-bold text-[#FF5200] underline hover:text-[#D93800] cursor-pointer"
+          >
+            Sign in to save
+          </button>
+        </div>
+      )}
+
+      {me && me.provider === "password" && !me.email_verified && (
+        <div className="flex flex-wrap items-center justify-center gap-2 border-b border-emerald-200/80 bg-emerald-50/95 px-4 py-1.5 text-[12px] text-emerald-900">
+          <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+          <span>
+            Please verify <strong>{me.profile.email}</strong> to secure your account.
+          </span>
+          {devVerifyLink ? (
+            <a
+              href={devVerifyLink}
+              className="font-bold text-[#FF5200] underline hover:text-[#D93800]"
+            >
+              Verify now (local dev)
+            </a>
+          ) : (
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  const res = await api.resendVerification();
+                  if (res.dev_verification_link) {
+                    setDevVerifyLink(res.dev_verification_link);
+                    pushToast("info", "Local dev verification link ready in banner");
+                  } else {
+                    pushToast("success", "Verification email sent — check your inbox");
+                  }
+                } catch (err) {
+                  pushToast("error", err instanceof Error ? err.message : "Could not send email");
+                }
+              }}
+              className="font-bold text-[#FF5200] underline hover:text-[#D93800] cursor-pointer"
+            >
+              Resend verification email
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Main 2-column workspace */}
       <div className="relative flex flex-1 overflow-hidden">
@@ -697,9 +891,11 @@ export default function App() {
                   )}
                   <PortalHero
                     profile={profile}
+                    signedIn={signedIn}
                     featuredDishes={featuredDishes}
+                    cartQtyByDish={cartQtyByDish}
                     onSelectPrompt={(txt) => void sendMessage(txt)}
-                    onAddDish={handleAddDish}
+                    onAddDish={(d) => void handleAddDish(d)}
                     addingDishId={addingDishId}
                     starterPrompts={STARTER_PROMPTS}
                   />
@@ -709,7 +905,7 @@ export default function App() {
                   {/* Chat history & New chat bar */}
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-[11px] font-semibold text-[#8B7F72]">
-                      Chat saved automatically · {messages.length} message{messages.length > 1 ? "s" : ""}
+                      {signedIn ? "Chat saved automatically" : "Guest chat · not saved"} · {messages.length} message{messages.length > 1 ? "s" : ""}
                     </span>
                     <div className="flex items-center gap-1.5">
                       {sessions.length > 0 && (
@@ -833,8 +1029,12 @@ export default function App() {
                                 onClick={async () => {
                                   const nextDiet = msg.diet_conflict!.suggested_diet;
                                   const orig = msg.diet_conflict!.original_query;
-                                  const res = await api.updateProfile(userId, { diet: nextDiet });
-                                  setProfile(res.profile);
+                                  const res = await api.updateProfile({ diet: nextDiet });
+                                  if (signedIn) {
+                                    setMe((prev) => (prev ? { ...prev, profile: res.profile } : prev));
+                                  } else {
+                                    setGuestProfile(res.profile);
+                                  }
                                   setCart(res.cart);
                                   pushToast("success", `Switched diet to ${nextDiet.toUpperCase()}`);
                                   await sendMessage(orig);
@@ -854,7 +1054,8 @@ export default function App() {
                                   key={d.id}
                                   dish={d}
                                   index={idx}
-                                  onAdd={handleAddDish}
+                                  inCartQty={cartQtyByDish[d.id] ?? 0}
+                                  onAdd={(dish) => void handleAddDish(dish)}
                                   adding={addingDishId === d.id}
                                 />
                               ))}
@@ -1068,26 +1269,68 @@ export default function App() {
       </div>
 
       {/* Modals */}
-      {modal === "connect" && (
-        <ConnectModal userId={userId} onClose={() => setModal(null)} />
-      )}
-      {modal === "profile" && profile && (
+      {modal === "connect" && <ConnectModal onClose={() => setModal(null)} />}
+      {modal === "profile" && me && profile && (
         <ProfileModal
-          users={users}
           activeProfile={profile}
-          onSwitchUser={handleSwitchUser}
+          emailVerified={me.email_verified}
+          provider={me.provider}
           onSaveProfile={handleSaveProfile}
-          onCreateAccount={handleCreateAccount}
+          onSignOut={handleSignOut}
           onClose={() => setModal(null)}
         />
       )}
       {modal === "catalogue" && profile && (
         <CatalogueModal
-          userId={userId}
           city={profile.city}
-          onAddDish={handleAddDish}
+          cartQtyByDish={cartQtyByDish}
+          onAddDish={(d) => void handleAddDish(d)}
           onClose={() => setModal(null)}
         />
+      )}
+
+      {/* Restaurant switch confirmation modal */}
+      {switchConfirmDish && cart && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/45 p-4 backdrop-blur-xs"
+          onClick={() => setSwitchConfirmDish(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Switch restaurant"
+            className="w-full max-w-sm rounded-3xl border border-[#E7E2D9] bg-white p-5 shadow-2xl animate-pop"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="text-[16px] font-extrabold text-[#141413]">
+              Replace cart item{cart.item_count > 1 ? "s" : ""}?
+            </h3>
+            <p className="mt-2 text-[13px] leading-relaxed text-[#57534E]">
+              Your cart currently has{" "}
+              <strong>{cart.item_count} item{cart.item_count > 1 ? "s" : ""}</strong> from{" "}
+              <strong>{cart.restaurant_name}</strong>. Do you want to clear it and start a new
+              cart from <strong>{switchConfirmDish.restaurant_name}</strong> with{" "}
+              <strong>{switchConfirmDish.name}</strong>?
+            </p>
+            <div className="mt-5 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setSwitchConfirmDish(null)}
+                className="rounded-xl border border-[#E7E2D9] px-4 py-2 text-[12.5px] font-bold text-[#57534E] hover:bg-[#FAF8F5] cursor-pointer"
+              >
+                Keep current cart
+              </button>
+              <button
+                type="button"
+                disabled={addingDishId === switchConfirmDish.id}
+                onClick={() => void handleAddDish(switchConfirmDish, true)}
+                className="rounded-xl bg-[#FF5200] px-4 py-2 text-[12.5px] font-bold text-white hover:bg-[#E04300] disabled:opacity-50 cursor-pointer"
+              >
+                Yes, switch
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Toasts */}

@@ -50,11 +50,13 @@ const CUISINE_VISUALS: Record<
 export function DishCard({
   dish,
   index,
+  inCartQty = 0,
   onAdd,
   adding,
 }: {
   dish: Dish;
   index?: number;
+  inCartQty?: number;
   onAdd: (dish: Dish) => void;
   adding?: boolean;
 }) {
@@ -187,7 +189,7 @@ export function DishCard({
             className="inline-flex items-center gap-1 rounded-xl bg-gradient-to-r from-[#FF6A1A] to-[#E04300] px-3.5 py-1.5 text-[12px] font-bold text-white shadow-sm transition-all hover:from-[#141413] hover:to-[#292524] disabled:opacity-45 cursor-pointer"
           >
             <Plus className="h-3.5 w-3.5" />
-            {adding ? "Adding" : "Add"}
+            {adding ? "Adding" : inCartQty > 0 ? `Add (${inCartQty})` : "Add"}
           </button>
         </div>
       </div>

@@ -5,9 +5,17 @@ import cors from "cors";
 import express, { type Request, type Response } from "express";
 import { z } from "zod";
 import { runGenieAgent } from "./agent/genie.js";
+import {
+  attachSession,
+  ensureHydrated,
+  persistStateAfterMutation,
+  resolveRequestUser,
+  type AuthedRequest,
+} from "./lib/auth.js";
 import { getAllowedOrigins, getLlmMode, getPublicBaseUrl } from "./lib/config.js";
 import { store } from "./lib/store.js";
 import { createApiRouter } from "./routes/api.js";
+import { createAuthRouter } from "./routes/auth.js";
 import {
   MCP_TOOL_CATALOG,
   handleMcpMethodNotAllowed,
@@ -19,6 +27,8 @@ const __dirname = path.dirname(__filename);
 
 export function createApp() {
   const app = express();
+  app.set("trust proxy", 1);
+  void ensureHydrated();
 
   // Reflecting every Origin while allowing credentials would let any site read
   // authenticated responses. Allow an explicit allowlist, plus localhost/same-origin
@@ -40,12 +50,24 @@ export function createApp() {
         "Authorization",
         "x-twiggy-token",
         "x-user-id",
+        "x-guest-id",
         "mcp-session-id",
       ],
       exposedHeaders: ["mcp-session-id"],
     })
   );
   app.use(express.json({ limit: "1mb" }));
+  app.use(attachSession);
+
+  // Persist carts/orders for real accounts after any mutating API or MCP request.
+  app.use((req: AuthedRequest, res: Response, next) => {
+    if (["POST", "PATCH", "PUT", "DELETE"].includes(req.method)) {
+      res.on("finish", () => {
+        if (res.statusCode < 400) persistStateAfterMutation(req.sessionUserId);
+      });
+    }
+    next();
+  });
 
   // Health probe for Render/Railway/Docker
   app.get("/health", (_req: Request, res: Response) => {
@@ -72,7 +94,10 @@ export function createApp() {
     });
   });
 
-  // Twiggy Commerce REST API
+  // Real account auth (email/password + Google OAuth)
+  app.use("/api/auth", createAuthRouter());
+
+  // Twiggy Commerce REST API (guests allowed in memory; signed-in accounts persist)
   app.use("/api", createApiRouter());
 
   // Genie Web Agent streaming SSE endpoint (calls /mcp over Streamable HTTP!)
@@ -97,12 +122,9 @@ export function createApp() {
       return;
     }
 
-    const userHeader = req.headers["x-user-id"];
-    const targetUserId =
-      parsed.data.user_id ??
-      (typeof userHeader === "string" ? userHeader : undefined) ??
-      "u_aarav";
-    const user = store.getUser(targetUserId) ?? store.getUser("u_aarav")!;
+    // Session cookie and MCP bearer token take precedence; body.user_id is
+    // only honored for legacy demo/eval traffic when strict auth is disabled.
+    const user = resolveRequestUser(req as AuthedRequest, parsed.data.user_id);
 
     // Set SSE headers
     res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
@@ -186,6 +208,7 @@ const isMain =
 
 if (isMain) {
   const port = Number(process.env.PORT || 3000);
+  void ensureHydrated().finally(() => {
   const app = createApp();
   app.listen(port, "0.0.0.0", () => {
     console.log(`Twiggy Genie listening on http://localhost:${port}`);
@@ -195,5 +218,6 @@ if (isMain) {
     console.log(
       `  Dataset      : ${store.restaurants.length} restaurants, ${store.dishes.length} dishes (${store.restaurants.filter((r) => r.injection_detected).length} prompt injections neutralized)`
     );
+  });
   });
 }

@@ -88,13 +88,7 @@ function buildSetup(assistant: Assistant, info: McpInfo): string {
   );
 }
 
-export function ConnectModal({
-  userId,
-  onClose,
-}: {
-  userId: string;
-  onClose: () => void;
-}) {
+export function ConnectModal({ onClose }: { onClose: () => void }) {
   const [info, setInfo] = useState<McpInfo | null>(null);
   const [assistant, setAssistant] = useState<Assistant>("opencode");
   const [showKey, setShowKey] = useState(false);
@@ -104,10 +98,10 @@ export function ConnectModal({
 
   useEffect(() => {
     void api
-      .getMcpInfo(userId)
+      .getMcpInfo()
       .then(setInfo)
       .catch(() => setError("Could not load your connection details."));
-  }, [userId]);
+  }, []);
 
   const copy = async (label: string, text: string) => {
     try {
@@ -122,7 +116,7 @@ export function ConnectModal({
   const rotate = async () => {
     setRotating(true);
     try {
-      const res = await api.rotateMcpToken(userId);
+      const res = await api.rotateMcpToken();
       setInfo((prev) => (prev ? { ...prev, token: res.token } : prev));
     } catch {
       setError("Could not refresh your key. Please try again.");

@@ -11,196 +11,238 @@ import type {
   Order,
   Restaurant,
   SecurityAlert,
-  SecurityLogResponse,
   ToolTrace,
   UserProfile,
 } from "../types";
 
-async function req<T>(
-  path: string,
-  userId: string,
-  init?: RequestInit
-): Promise<T> {
+export interface AuthMeResponse {
+  profile: UserProfile;
+  active_address?: import("../types").SavedAddress;
+  mcp_token_preview: string;
+  email_verified: boolean;
+  provider: "password" | "google";
+  is_guest?: boolean;
+  dev_verification_link?: string;
+  auth_config: AuthConfig;
+}
+
+export interface AuthConfig {
+  google_enabled: boolean;
+  email_enabled?: boolean;
+}
+
+/** Ephemeral per-page-load guest id: memory only, never stored on disk or in the database. */
+let guestId: string | null = null;
+function getGuestId(): string {
+  if (!guestId) {
+    guestId = `guest_${newId().replace(/[^A-Za-z0-9_-]/g, "").slice(0, 24)}`;
+  }
+  return guestId;
+}
+
+function resetGuestId(): void {
+  guestId = `guest_${newId().replace(/[^A-Za-z0-9_-]/g, "").slice(0, 24)}`;
+}
+
+function newId(): string {
+  return (
+    globalThis.crypto?.randomUUID?.() ??
+    `${Date.now()}${Math.random().toString(36).slice(2)}`
+  );
+}
+
+function headersWithGuest(init?: RequestInit): HeadersInit {
+  return {
+    "Content-Type": "application/json",
+    "x-guest-id": getGuestId(),
+    ...(init?.headers ?? {}),
+  };
+}
+
+async function req<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, {
     ...init,
-    headers: {
-      "Content-Type": "application/json",
-      "x-user-id": userId,
-      ...(init?.headers ?? {}),
-    },
+    credentials: "include",
+    headers: headersWithGuest(init),
   });
-  const data = await res.json();
+  const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error(data?.error || `Request failed (${res.status})`);
+    throw new Error(
+      typeof data?.error === "string" ? data.error : `Request failed (${res.status})`
+    );
   }
   return data as T;
 }
 
 export const api = {
-  listUsers: () =>
-    fetch("/api/users")
+  resetGuestId,
+  // Real account authentication (HTTP-only session cookie)
+  getAuthConfig: () =>
+    fetch("/api/auth/config", { credentials: "include" })
       .then((r) => r.json())
-      .then((d) => d.users as UserProfile[]),
+      .then((d) => d as AuthConfig),
 
-  createUser: (payload: {
+  getMe: () => req<AuthMeResponse>("/api/auth/me"),
+
+  register: (payload: {
     name: string;
-    email?: string;
+    email: string;
+    password: string;
     diet: Diet;
     allergens: Allergen[];
     city: City;
     budget?: number | null;
   }) =>
-    fetch("/api/users", {
+    req<AuthMeResponse & { ok: boolean; token: string; dev_verification_link?: string }>(
+      "/api/auth/register",
+      { method: "POST", body: JSON.stringify(payload) }
+    ),
+
+  login: (payload: { email: string; password: string }) =>
+    req<AuthMeResponse & { ok: boolean; token: string }>("/api/auth/login", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
-    }).then(async (r) => {
-      const data = await r.json();
-      if (!r.ok) throw new Error("Could not create account");
-      return data as { ok: boolean; profile: UserProfile; token: string };
     }),
 
-  getProfile: (userId: string) =>
-    req<{ profile: UserProfile }>("/api/profile", userId),
+  logout: () => req<{ ok: boolean }>("/api/auth/logout", { method: "POST" }),
 
-  updateProfile: (
-    userId: string,
-    patch: {
-      diet?: Diet;
-      allergens?: Allergen[];
-      city?: City;
-      budget?: number | null;
-      active_address_id?: string;
-    }
-  ) =>
-    req<{ profile: UserProfile; cart: CartView }>("/api/profile", userId, {
+  forgotPassword: (email: string) =>
+    req<{ ok: boolean; message: string; dev_reset_link?: string }>(
+      "/api/auth/forgot-password",
+      { method: "POST", body: JSON.stringify({ email }) }
+    ),
+
+  resetPassword: (token: string, password: string) =>
+    req<{ ok: boolean; message: string }>("/api/auth/reset-password", {
+      method: "POST",
+      body: JSON.stringify({ token, password }),
+    }),
+
+  verifyEmail: (token: string) =>
+    req<{ ok: boolean; email_verified: boolean }>("/api/auth/verify-email", {
+      method: "POST",
+      body: JSON.stringify({ token }),
+    }),
+
+  resendVerification: () =>
+    req<{ ok: boolean; dev_verification_link?: string }>(
+      "/api/auth/resend-verification",
+      { method: "POST" }
+    ),
+
+  // Profile & commerce
+  getProfile: () => req<{ profile: UserProfile }>("/api/profile"),
+
+  updateProfile: (patch: {
+    diet?: Diet;
+    allergens?: Allergen[];
+    city?: City;
+    budget?: number | null;
+    active_address_id?: string;
+  }) =>
+    req<{ profile: UserProfile; cart: CartView }>("/api/profile", {
       method: "PATCH",
       body: JSON.stringify(patch),
     }),
 
-  getCart: (userId: string) => req<CartView>("/api/cart", userId),
+  getCart: () => req<CartView>("/api/cart"),
 
   addToCart: (
-    userId: string,
     dish_id: string,
     quantity = 1,
     allow_switch_restaurant = false
   ) =>
-    req<{ ok: boolean; cart: CartView; error?: string }>(
-      "/api/cart/items",
-      userId,
-      {
-        method: "POST",
-        body: JSON.stringify({ dish_id, quantity, allow_switch_restaurant }),
-      }
-    ),
+    req<{ ok: boolean; cart: CartView; error?: string }>("/api/cart/items", {
+      method: "POST",
+      body: JSON.stringify({ dish_id, quantity, allow_switch_restaurant }),
+    }),
 
-  updateCartItem: (userId: string, dish_id: string, quantity: number) =>
+  updateCartItem: (dish_id: string, quantity: number) =>
     req<{ ok: boolean; cart: CartView }>(
       `/api/cart/items/${encodeURIComponent(dish_id)}`,
-      userId,
       {
         method: "PATCH",
         body: JSON.stringify({ quantity }),
       }
     ),
 
-  clearCart: (userId: string) =>
-    req<{ ok: boolean; cart: CartView }>("/api/cart", userId, {
-      method: "DELETE",
+  clearCart: () =>
+    req<{ ok: boolean; cart: CartView }>("/api/cart", { method: "DELETE" }),
+
+  prepareOrder: () =>
+    req<{ ok: boolean; quote: ConfirmationQuote }>("/api/orders/prepare", {
+      method: "POST",
     }),
 
-  prepareOrder: (userId: string) =>
-    req<{ ok: boolean; quote: ConfirmationQuote }>(
-      "/api/orders/prepare",
-      userId,
-      { method: "POST" }
-    ),
-
-  placeOrder: (
-    userId: string,
-    payload: {
-      confirmation_token: string;
-      user_confirmed: boolean;
-      high_value_confirmed?: boolean;
-      idempotency_key?: string;
-    }
-  ) =>
-    req<{ ok: boolean; order: Order }>("/api/orders", userId, {
+  placeOrder: (payload: {
+    confirmation_token: string;
+    user_confirmed: boolean;
+    high_value_confirmed?: boolean;
+    idempotency_key?: string;
+  }) =>
+    req<{ ok: boolean; order: Order }>("/api/orders", {
       method: "POST",
       body: JSON.stringify(payload),
     }),
 
-  listOrders: (userId: string) =>
-    req<{ count: number; orders: Order[] }>("/api/orders", userId),
+  listOrders: () => req<{ count: number; orders: Order[] }>("/api/orders"),
 
-  advanceOrder: (userId: string, orderId: string) =>
+  advanceOrder: (orderId: string) =>
     req<{ ok: boolean; order: Order }>(
       `/api/orders/${encodeURIComponent(orderId)}/advance`,
-      userId,
       { method: "POST" }
     ),
 
-  toggleOrderSim: (userId: string, orderId: string) =>
+  toggleOrderSim: (orderId: string) =>
     req<{ ok: boolean; order: Order }>(
       `/api/orders/${encodeURIComponent(orderId)}/toggle-sim`,
-      userId,
       { method: "POST" }
     ),
 
-  cancelOrder: (userId: string, orderId: string) =>
+  cancelOrder: (orderId: string) =>
     req<{ ok: boolean; order: Order }>(
       `/api/orders/${encodeURIComponent(orderId)}/cancel`,
-      userId,
       { method: "POST" }
     ),
 
-  searchRestaurants: (userId: string, params: { city?: City; q?: string }) => {
+  searchRestaurants: (params: { city?: City; q?: string }) => {
     const qs = new URLSearchParams();
     if (params.city) qs.set("city", params.city);
     if (params.q) qs.set("q", params.q);
     return req<{ count: number; restaurants: Restaurant[] }>(
-      `/api/restaurants?${qs.toString()}`,
-      userId
+      `/api/restaurants?${qs.toString()}`
     );
   },
 
-  getMenu: (userId: string, restaurantId: string, respectProfile = true) =>
+  getMenu: (restaurantId: string, respectProfile = true) =>
     req<{
       restaurant: Restaurant;
       dishes: Dish[];
       total_dishes: number;
       hidden_by_safety: number;
     }>(
-      `/api/restaurants/${encodeURIComponent(restaurantId)}/menu?respect_profile=${respectProfile}`,
-      userId
+      `/api/restaurants/${encodeURIComponent(restaurantId)}/menu?respect_profile=${respectProfile}`
     ),
 
-  getFeaturedDishes: (userId: string, city?: City) => {
+  getFeaturedDishes: (city?: City) => {
     const qs = new URLSearchParams({ limit: "6" });
     if (city) qs.set("city", city);
     return req<{ dishes: Dish[]; total_safe_matches: number }>(
-      `/api/dishes?${qs.toString()}`,
-      userId
+      `/api/dishes?${qs.toString()}`
     );
   },
 
-  getMcpInfo: (userId: string) => req<McpInfo>("/api/mcp/info", userId),
+  getMcpInfo: () => req<McpInfo>("/api/mcp/info"),
 
   getMcpTools: () =>
-    fetch("/api/mcp/tools")
+    fetch("/api/mcp/tools", { credentials: "include" })
       .then((r) => r.json())
       .then((d) => d.tools as McpToolMeta[]),
 
-  rotateMcpToken: (userId: string) =>
-    req<{ token: string }>("/api/mcp/rotate-token", userId, {
+  rotateMcpToken: () =>
+    req<{ token: string }>("/api/mcp/rotate-token", {
       method: "POST",
     }),
-
-  getSecurityLog: () =>
-    fetch("/api/demo/security-log").then((r) =>
-      r.json()
-    ) as Promise<SecurityLogResponse>,
 };
 
 export interface StreamHandlers {
@@ -224,7 +266,6 @@ export interface StreamHandlers {
 }
 
 export async function streamChat(
-  userId: string,
   message: string,
   handlers: StreamHandlers,
   context?: {
@@ -234,13 +275,10 @@ export async function streamChat(
 ): Promise<void> {
   const res = await fetch("/api/chat", {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "x-user-id": userId,
-    },
+    credentials: "include",
+    headers: headersWithGuest(),
     body: JSON.stringify({
       message,
-      user_id: userId,
       history: context?.history,
       last_dish_ids: context?.last_dish_ids,
     }),

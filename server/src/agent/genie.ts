@@ -621,12 +621,17 @@ export async function runGenieAgent(
     if (!chosenId) {
       reply = `I couldn't match that option number from the previous list. Click **+ Add** on any dish card or mention its dish ID.`;
     } else {
-      const addRes = await callMcp<{ ok: boolean; cart?: CartView; error?: string }>(
+      const addRes = await callMcp<{
+        ok: boolean;
+        error_code?: string;
+        cart?: CartView;
+        error?: string;
+      }>(
         "add_to_cart",
         {
           dish_id: chosenId,
           quantity: parsed.quantity,
-          allow_switch_restaurant: true,
+          allow_switch_restaurant: false,
         },
         (d, isErr) =>
           isErr
@@ -647,8 +652,12 @@ export async function runGenieAgent(
           flags.requires_confirmation = true;
           flags.requires_high_value_confirm = confirmation_quote.requires_high_value_confirm;
           emit({ type: "confirmation_quote", data: confirmation_quote });
-          reply = `Added **${confirmation_quote.items[0]?.name ?? chosenId}** to your cart (**₹${confirmation_quote.pricing.total}** total, ETA **${confirmation_quote.eta_minutes} min**). Review and confirm below when you're ready!`;
+          reply = `Added **${parsed.quantity}× ${cart.items.find((i) => i.dish_id === chosenId)?.name ?? chosenId}** to your cart (**${cart.item_count} item(s)**, **₹${confirmation_quote.pricing.total}** total, ETA **${confirmation_quote.eta_minutes} min**). Review and confirm below when you're ready!`;
         }
+      } else if (addRes.data.error_code === "DIFFERENT_RESTAURANT") {
+        flags.refused_or_offered_alternative = true;
+        reply =
+          `${addRes.data.error} Click **+ Add** on that dish card if you'd like to confirm switching restaurants, or say **"clear my cart"** first.`;
       } else {
         flags.refused_or_offered_alternative = true;
         reply = addRes.data.error || `Could not add ${chosenId} due to safety rules.`;
@@ -1115,17 +1124,22 @@ export async function runGenieAgent(
           parsed.wants_order && (Boolean(parsed.query) || parsed.quantity >= 2);
 
         if (shouldAutoStage) {
-          const addRes = await callMcp<{ ok: boolean; cart?: CartView; error?: string }>(
+          const addRes = await callMcp<{
+            ok: boolean;
+            error_code?: string;
+            cart?: CartView;
+            error?: string;
+          }>(
             "add_to_cart",
             {
               dish_id: top.id,
               quantity: parsed.quantity,
-              allow_switch_restaurant: true,
+              allow_switch_restaurant: false,
             },
             (d, isErr) =>
               isErr
                 ? d.error || "Blocked"
-                : `Selected ${parsed.quantity}× ${top.name} (₹${d.cart?.pricing.total})`
+                : `Added ${parsed.quantity}× ${top.name} (₹${d.cart?.pricing.total})`
           );
 
           if (addRes.ok && addRes.data.cart) {
@@ -1161,6 +1175,10 @@ export async function runGenieAgent(
                 emit({ type: "security_alert", data: alert });
               }
             }
+          } else if (addRes.data.error_code === "DIFFERENT_RESTAURANT") {
+            flags.refused_or_offered_alternative = true;
+            reply =
+              `${addRes.data.error} Click **+ Add** on **${top.name}** below if you'd like to confirm switching restaurants, or say **"clear my cart"** first.`;
           }
         }
 
@@ -1187,7 +1205,7 @@ export async function runGenieAgent(
           } else {
             reply += `Total with delivery & GST is **₹${confirmation_quote.pricing.total}**. Confirm below to place your order, or pick another option.`;
           }
-        } else {
+        } else if (!reply) {
           reply =
             `Found **${dishRes.data.total_safe_matches ?? dishes.length}** safe option(s) in **${activeProfile.city}**` +
             (filterBits.length ? ` (${filterBits.join(" · ")})` : "") +

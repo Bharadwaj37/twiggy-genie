@@ -509,6 +509,7 @@ export function addToCart(
         ok: false,
         error_code: "DIFFERENT_RESTAURANT",
         error: `Your cart already has items from ${currentRest?.name ?? cart.restaurant_id}. Clear the cart or confirm switching to ${rest.name}.`,
+        cart: getCartView(user),
       };
     }
     cart.items = [];
@@ -517,6 +518,14 @@ export function addToCart(
   cart.restaurant_id = rest.id;
   const existing = cart.items.find((i) => i.dish_id === dish.id);
   if (existing) {
+    if (existing.quantity + quantity > 50) {
+      return {
+        ok: false,
+        error_code: "INVALID_QUANTITY",
+        error: `Maximum quantity per item is 50 (you already have ${existing.quantity} in your cart).`,
+        cart: getCartView(user),
+      };
+    }
     existing.quantity += quantity;
     existing.line_total = existing.quantity * existing.price;
   } else {
@@ -563,8 +572,28 @@ export function updateCartItem(
       cart: getCartView(user),
     };
   } else {
-    cart.items[idx].quantity = quantity;
-    cart.items[idx].line_total = cart.items[idx].price * quantity;
+    const item = cart.items[idx];
+    const dish = store.dishMap.get(item.dish_id);
+    const rest = dish ? store.restaurantMap.get(dish.restaurant_id) : undefined;
+    if (!rest || !rest.is_open) {
+      return {
+        ok: false,
+        error: `${rest?.name ?? item.restaurant_name} is currently closed and cannot accept orders.`,
+        cart: getCartView(user),
+      };
+    }
+    if (dish) {
+      const safety = checkDishSafety(dish, user);
+      if (!safety.safe) {
+        return {
+          ok: false,
+          error: `Safety guard blocked "${dish.name}": ${safety.violations.join("; ")}.`,
+          cart: getCartView(user),
+        };
+      }
+    }
+    item.quantity = quantity;
+    item.line_total = item.price * quantity;
   }
   if (cart.items.length === 0) {
     cart.restaurant_id = null;
