@@ -20,6 +20,7 @@ import { CartPanel } from "./components/CartPanel";
 import { CatalogueModal } from "./components/CatalogueModal";
 import { ConnectModal } from "./components/ConnectModal";
 import { ConfirmationCard } from "./components/ConfirmationCard";
+import { CurtainIntro } from "./components/CurtainIntro";
 import { DishCard } from "./components/DishCard";
 import { Header } from "./components/Header";
 import { MarkdownLite } from "./components/MarkdownLite";
@@ -614,6 +615,7 @@ export default function App() {
 
   return (
     <div className="app-shell flex h-screen flex-col overflow-hidden bg-[#FAF8F5]">
+      <CurtainIntro />
       <Header
         profile={profile}
         onCityChange={handleCityChange}
