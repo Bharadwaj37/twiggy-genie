@@ -191,7 +191,7 @@ describe("Genie discovery & safety behavior", () => {
     assert.equal(cart.item_count, 0);
   });
 
-  it("explains a diet conflict, emits diet_conflict switch offer, and shows veg alternatives", async () => {
+  it("warns about VEG preference while showing requested non-veg dishes and switch offer", async () => {
     const res = await fetch(`${baseUrl}/api/chat`, {
       method: "POST",
       headers: {
@@ -208,11 +208,32 @@ describe("Genie discovery & safety behavior", () => {
     const reply = [...stream.matchAll(/event: token\ndata: (.*)\n\n/g)]
       .map((match) => JSON.parse(match[1]))
       .join("");
-    assert.match(reply, /currently set to \*\*VEG\*\*/i);
-    assert.match(reply, /non-veg dishes/i);
-    assert.match(reply, /alternatives/i);
+    assert.match(reply, /saved preference is \*\*VEG\*\*/i);
+    assert.match(reply, /non-veg/i);
     assert.match(stream, /event: diet_conflict/);
     assert.match(stream, /event: dishes/);
+    assert.match(stream, /"veg_type":"nonveg"/);
     assert.doesNotMatch(stream, /"tool":"add_to_cart"/);
+  });
+
+  it("prioritizes non-veg dishes for a nonveg user asking for spicy dishes under 300", async () => {
+    const res = await fetch(`${baseUrl}/api/chat`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-user-id": "u_kabir",
+      },
+      body: JSON.stringify({
+        message: "spicy dishes below 300",
+        user_id: "u_kabir",
+      }),
+    });
+    assert.equal(res.status, 200);
+    const stream = await res.text();
+    const dishesMatch = stream.match(/event: dishes\ndata: (.*)\n\n/);
+    assert.ok(dishesMatch);
+    const dishes = JSON.parse(dishesMatch[1]) as Array<{ veg_type: string }>;
+    assert.ok(dishes.length > 0);
+    assert.equal(dishes[0].veg_type, "nonveg");
   });
 });

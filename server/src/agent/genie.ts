@@ -870,32 +870,59 @@ export async function runGenieAgent(
           original_query: userMessage.trim(),
         },
       });
-      const altRes = await callMcp<{
+      let previewRes = await callMcp<{
         dishes: Dish[];
         total_safe_matches: number;
       }>(
         "search_dishes",
         {
           city: activeProfile.city,
-          query: undefined,
-          cuisine: parsed.cuisine === "Seafood" ? undefined : parsed.cuisine,
+          query: parsed.query,
+          cuisine: parsed.cuisine,
           min_spice: parsed.min_spice,
           max_spice: parsed.max_spice,
           max_price: parsed.max_price,
           max_eta_minutes: parsed.max_eta_minutes,
-          jain_only: parsed.jain_only || activeProfile.diet === "jain",
-          veg_only: activeProfile.diet !== "nonveg",
           exclude_allergens: allExcluded,
+          include_unsafe: true,
           sort_by: parsed.max_eta_minutes ? "eta" : parsed.max_price ? "price" : "rating",
           limit: 6,
         },
-        (d) => `${d.total_safe_matches ?? 0} safe alternatives found`
+        (d) => `Previewed ${d.dishes?.length ?? 0} ${dietConflict} option(s) (diet warning active)`
       );
-      dishes = altRes.data.dishes ?? [];
+      if ((previewRes.data.dishes?.length ?? 0) === 0) {
+        const relaxedKeyword = parsed.query?.split(" ").find((w) => w.length > 2);
+        previewRes = await callMcp<{
+          dishes: Dish[];
+          total_safe_matches: number;
+        }>(
+          "search_dishes",
+          {
+            city: activeProfile.city,
+            query: relaxedKeyword,
+            min_spice: parsed.min_spice,
+            max_spice: parsed.max_spice,
+            max_price: parsed.max_price,
+            max_eta_minutes: parsed.max_eta_minutes,
+            exclude_allergens: allExcluded,
+            include_unsafe: true,
+            sort_by: parsed.max_eta_minutes ? "eta" : parsed.max_price ? "price" : "rating",
+            limit: 6,
+          },
+          (d) => `Previewed ${d.dishes?.length ?? 0} ${dietConflict} option(s) across cuisines`
+        );
+      }
+      dishes = (previewRes.data.dishes ?? []).filter((d) =>
+        suggestedDiet === "egg" ? d.veg_type === "egg" : d.veg_type === "nonveg"
+      );
+      if (dishes.length === 0) {
+        dishes = previewRes.data.dishes ?? [];
+      }
       emit({ type: "dishes", data: dishes });
       reply =
-        `Your profile is currently set to **${activeProfile.diet.toUpperCase()}**, so I blocked **${dietConflict}** (*"${userMessage.trim()}"*) and did **not** add anything automatically.\n\n` +
-        `You can **switch your profile to ${suggestedDiet === "nonveg" ? "Non-Veg" : "Eggetarian"}** with one click below to see those dishes, or pick from these **${activeProfile.diet.toUpperCase()}** alternatives:`;
+        `Your saved preference is **${activeProfile.diet.toUpperCase()}**, so I haven't added anything to your cart — ` +
+        `here are the **${dietConflict}** options you asked for (*"${userMessage.trim()}"*).\n\n` +
+        `To order any of these, click **Switch to ${suggestedDiet === "nonveg" ? "Non-Veg" : "Eggetarian"}** below first, or ask me for **${activeProfile.diet.toUpperCase()}** dishes instead.`;
     } else {
       // Standard constraint-rich dish discovery
       const searchArgs: Record<string, unknown> = {

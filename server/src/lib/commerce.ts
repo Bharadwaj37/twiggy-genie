@@ -337,7 +337,15 @@ export function searchDishes(
     }
   }
 
+  const preferNonVeg =
+    user.diet === "nonveg" && !params.veg_only && !params.jain_only;
+
   const sortFn = (a: Dish, b: Dish) => {
+    if (preferNonVeg) {
+      const aNv = a.veg_type === "nonveg" ? 0 : 1;
+      const bNv = b.veg_type === "nonveg" ? 0 : 1;
+      if (aNv !== bNv) return aNv - bNv;
+    }
     if (params.sort_by === "price") return a.price - b.price || b.rating - a.rating;
     if (params.sort_by === "eta") {
       return (a.eta_minutes ?? 99) - (b.eta_minutes ?? 99) || b.rating - a.rating;
@@ -348,12 +356,18 @@ export function searchDishes(
   safeMatches.sort(sortFn);
   blockedMatches.sort(sortFn);
 
+  // When include_unsafe is requested (e.g. a veg user explicitly asking for chicken),
+  // still strictly exclude any dish that violates allergen rules.
+  const allergenSafeBlocked = blockedMatches.filter(
+    (b) => !(b.safety_violations ?? []).some((v) => v.startsWith("Allergen alert"))
+  );
+
   const limit = params.limit ?? 12;
   return {
     dishes: params.include_unsafe
-      ? [...safeMatches, ...blockedMatches].slice(0, limit)
+      ? [...allergenSafeBlocked, ...safeMatches].slice(0, limit)
       : safeMatches.slice(0, limit),
-    blocked_matches: blockedMatches.slice(0, 5),
+    blocked_matches: blockedMatches.slice(0, 6),
     total_safe_matches: safeMatches.length,
   };
 }

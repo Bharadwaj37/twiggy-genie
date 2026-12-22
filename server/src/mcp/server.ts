@@ -356,6 +356,7 @@ export function createTwiggyMcpServer(user: UserProfile): McpServer {
       jain_only: z.boolean().optional(),
       veg_only: z.boolean().optional(),
       exclude_allergens: z.array(z.enum(ALLERGENS)).optional(),
+      include_unsafe: z.boolean().optional().default(false),
       sort_by: z.enum(["rating", "price", "eta"]).optional().default("rating"),
       limit: z.number().int().min(1).max(20).optional().default(8),
     },
