@@ -56,7 +56,7 @@ export function Header({
   const { dark, toggle } = useTheme();
 
   return (
-    <header className="app-header sticky top-0 z-30 flex items-center justify-between gap-2 border-b px-3 py-2.5 backdrop-blur-xl sm:gap-3 sm:px-5">
+    <header className="app-header sticky top-0 z-30 flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 border-b px-3 py-2.5 backdrop-blur-xl sm:gap-3 sm:px-5">
       {/* Brand */}
       <div className="flex min-w-0 items-center gap-2.5">
         <div className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-[12px] bg-gradient-to-br from-[#FF7A2F] via-saffron to-[#C93A00] text-white shadow-[0_6px_18px_-6px_rgba(255,90,31,0.8)]">
@@ -101,7 +101,7 @@ export function Header({
         <button
           type="button"
           onClick={onOpenCatalogue}
-          className="press hidden items-center gap-1.5 rounded-full border border-line bg-surface/80 px-3 py-1.5 text-[12px] font-bold text-ink transition-colors hover:border-saffron/50 hover:text-saffron lg:inline-flex cursor-pointer"
+          className="press hidden items-center gap-1.5 rounded-full border border-line bg-surface/80 px-3 py-1.5 text-[12px] font-bold text-ink transition-colors hover:border-saffron/50 hover:text-saffron sm:inline-flex cursor-pointer"
         >
           <Store className="h-3.5 w-3.5 text-saffron" />
           Catalogue
@@ -124,7 +124,7 @@ export function Header({
           onClick={onOpenConnect}
           aria-label="Use Genie in OpenCode, ChatGPT or Claude"
           title="Use Genie in OpenCode, ChatGPT or Claude"
-          className="press inline-flex items-center gap-1.5 rounded-full bg-ink px-2.5 py-1.5 text-[11.5px] font-semibold text-canvas shadow-sm transition-colors hover:bg-saffron sm:px-3 cursor-pointer"
+          className="press hidden items-center gap-1.5 rounded-full bg-ink px-2.5 py-1.5 text-[11.5px] font-semibold text-canvas shadow-sm transition-colors hover:bg-saffron sm:inline-flex sm:px-3 cursor-pointer"
         >
           <Bot className="h-3.5 w-3.5" />
           <span className="hidden sm:inline">Connect</span>
@@ -159,6 +159,41 @@ export function Header({
             <span>Sign in</span>
           </button>
         )}
+      </div>
+
+      {/* Mobile second row: city + catalogue, so every laptop option exists on phones too */}
+      <div className="no-scrollbar order-last flex w-full items-center gap-1.5 overflow-x-auto pt-0.5 sm:hidden">
+        <label className="inline-flex shrink-0 items-center gap-1 rounded-full border border-line bg-surface/80 px-2.5 py-1.5 text-[11.5px] shadow-sm">
+          <MapPin className="h-3.5 w-3.5 text-saffron" />
+          <select
+            value={profile?.city ?? "Bengaluru"}
+            onChange={(e) => onCityChange(e.target.value as City)}
+            className="max-w-[92px] cursor-pointer truncate bg-transparent font-semibold text-ink outline-none"
+            aria-label="Select city"
+          >
+            {CITIES.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button
+          type="button"
+          onClick={onOpenCatalogue}
+          className="press inline-flex shrink-0 items-center gap-1.5 rounded-full border border-line bg-surface/80 px-3 py-1.5 text-[11.5px] font-bold text-ink transition-colors hover:border-saffron/50 hover:text-saffron cursor-pointer"
+        >
+          <Store className="h-3.5 w-3.5 text-saffron" />
+          Catalogue
+        </button>
+        <button
+          type="button"
+          onClick={onOpenConnect}
+          className="press inline-flex shrink-0 items-center gap-1.5 rounded-full border border-line bg-surface/80 px-3 py-1.5 text-[11.5px] font-bold text-ink transition-colors hover:border-saffron/50 hover:text-saffron cursor-pointer"
+        >
+          <Bot className="h-3.5 w-3.5 text-saffron" />
+          Connect
+        </button>
       </div>
     </header>
   );
