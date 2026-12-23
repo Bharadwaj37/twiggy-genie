@@ -176,6 +176,7 @@ export default function App() {
   const [toasts, setToasts] = useState<Toast[]>([]);
 
   const endRef = useRef<HTMLDivElement>(null);
+  const lastAssistantRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const cartToggleRef = useRef<HTMLButtonElement>(null);
   const busyRef = useRef(false);
@@ -341,6 +342,18 @@ export default function App() {
   }, [orders, userId]);
 
   useEffect(() => {
+    const last = messages[messages.length - 1];
+    // While streaming, follow the tail. Once a reply with dish cards is done,
+    // align to the top of that message so the written answer stays visible
+    // instead of being pushed off-screen by the card grid.
+    if (
+      last?.role === "assistant" &&
+      !last.streaming &&
+      ((last.dishes?.length ?? 0) > 0 || last.confirmation_quote)
+    ) {
+      lastAssistantRef.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+      return;
+    }
     endRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, busy]);
 
@@ -1036,7 +1049,7 @@ export default function App() {
                     </div>
                   )}
 
-                  {messages.map((msg) =>
+                  {messages.map((msg, msgIdx) =>
                     msg.role === "user" ? (
                       <div key={msg.id} className="flex justify-end animate-pop">
                         <div className="user-bubble max-w-[82%] rounded-[20px] rounded-br-md px-4 py-2.5 text-[14.5px] leading-relaxed text-white">
@@ -1044,7 +1057,13 @@ export default function App() {
                         </div>
                       </div>
                     ) : (
-                      <div key={msg.id} className="flex gap-3 animate-pop">
+                      <div
+                        key={msg.id}
+                        ref={
+                          msgIdx === messages.length - 1 ? lastAssistantRef : undefined
+                        }
+                        className="flex gap-3 animate-pop"
+                      >
                         <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#FF8A3D] via-[#FF5200] to-[#D93800] text-white shadow-sm">
                           <Sparkles className="h-4 w-4" />
                         </div>

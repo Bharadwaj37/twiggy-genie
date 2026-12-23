@@ -5,14 +5,14 @@ function renderInline(text: string): React.ReactNode[] {
   return parts.map((part, i) => {
     if (part.startsWith("**") && part.endsWith("**")) {
       return (
-        <strong key={i} className="font-semibold text-[#141413]">
+        <strong key={i} className="font-semibold text-ink">
           {part.slice(2, -2)}
         </strong>
       );
     }
     if (part.startsWith("*") && part.endsWith("*")) {
       return (
-        <em key={i} className="italic text-[#57534E]">
+        <em key={i} className="italic text-ink-soft">
           {part.slice(1, -1)}
         </em>
       );
@@ -21,7 +21,7 @@ function renderInline(text: string): React.ReactNode[] {
       return (
         <code
           key={i}
-          className="rounded bg-[#F0ECE6] px-1.5 py-0.5 font-mono text-[12px] text-[#C23B00]"
+          className="rounded bg-surface-2 px-1.5 py-0.5 font-mono text-[12px] text-saffron"
         >
           {part.slice(1, -1)}
         </code>
@@ -45,7 +45,7 @@ export function MarkdownLite({
   const flushList = (keyBase: number) => {
     if (listItems.length === 0) return;
     blocks.push(
-      <ul key={`ul-${keyBase}`} className="my-1.5 ml-4 list-disc space-y-1 text-[14.5px] leading-relaxed text-[#292524]">
+      <ul key={`ul-${keyBase}`} className="my-1.5 ml-4 list-disc space-y-1 text-[14.5px] leading-relaxed text-ink">
         {listItems.map((item, idx) => (
           <li key={idx}>{renderInline(item)}</li>
         ))}
@@ -69,7 +69,7 @@ export function MarkdownLite({
       blocks.push(
         <div
           key={`bq-${idx}`}
-          className="my-2 rounded-xl border border-amber-300/70 bg-amber-50 px-3.5 py-2.5 text-[13.5px] leading-relaxed text-amber-950"
+          className="my-2 rounded-xl border border-turmeric/40 bg-turmeric/10 px-3.5 py-2.5 text-[13.5px] leading-relaxed text-ink-soft"
         >
           {renderInline(line.slice(2))}
         </div>
@@ -77,7 +77,7 @@ export function MarkdownLite({
       return;
     }
     blocks.push(
-      <p key={`p-${idx}`} className="text-[14.5px] leading-relaxed text-[#292524] [&+p]:mt-2">
+      <p key={`p-${idx}`} className="text-[14.5px] leading-relaxed text-ink [&+p]:mt-2">
         {renderInline(line)}
         {streaming && idx === lines.length - 1 ? <span className="stream-cursor" /> : null}
       </p>
