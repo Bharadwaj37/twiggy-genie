@@ -630,6 +630,93 @@ describe("Real account authentication", () => {
     assert.equal(cart2.item_count, 1);
   });
 
+  it("removes a named cart item through chat", async () => {
+    const guestHeaders = {
+      "Content-Type": "application/json",
+      "x-guest-id": "guest_test_chat_remove",
+    };
+    await request("/api/cart", { method: "DELETE", headers: guestHeaders });
+    const dish = store.dishMap.get("D0001")!;
+    await request("/api/cart/items", {
+      method: "POST",
+      headers: guestHeaders,
+      body: JSON.stringify({ dish_id: dish.id, quantity: 2 }),
+    });
+
+    const res = await fetch(`${baseUrl}/api/chat`, {
+      method: "POST",
+      headers: guestHeaders,
+      body: JSON.stringify({ message: `remove ${dish.name} from my cart` }),
+    });
+    assert.equal(res.status, 200);
+    const stream = await res.text();
+    const reply = [...stream.matchAll(/event: token\ndata: (.*)\n\n/g)]
+      .map((m) => JSON.parse(m[1]))
+      .join("");
+    assert.match(reply, /Removed/i);
+    assert.match(reply, /empty/i);
+
+    const cart = (await request("/api/cart", { headers: guestHeaders })).json as {
+      item_count: number;
+    };
+    assert.equal(cart.item_count, 0);
+  });
+
+  it("adds the exact named dish and never substitutes a different dish", async () => {
+    const guestHeaders = {
+      "Content-Type": "application/json",
+      "x-guest-id": "guest_test_exact_dish",
+    };
+    await request("/api/cart", { method: "DELETE", headers: guestHeaders });
+
+    const chat = async (message: string) => {
+      const res = await fetch(`${baseUrl}/api/chat`, {
+        method: "POST",
+        headers: guestHeaders,
+        body: JSON.stringify({ message }),
+      });
+      const stream = await res.text();
+      return [...stream.matchAll(/event: token\ndata: (.*)\n\n/g)]
+        .map((m) => JSON.parse(m[1]))
+        .join("");
+    };
+
+    // "masala dosa" exists in Bengaluru → the staged dish must actually be one.
+    await chat("add masala dosa to the cart");
+    const cart = (await request("/api/cart", { headers: guestHeaders })).json as {
+      items: Array<{ name: string }>;
+    };
+    assert.ok(cart.items.length > 0);
+    assert.ok(
+      cart.items.every((i) => {
+        const name = i.name.toLowerCase();
+        return name.includes("masala") && name.includes("dosa");
+      }),
+      `expected a masala dosa, got ${cart.items.map((i) => i.name).join(", ")}`
+    );
+
+    // "paneer biryani" does not exist in Bengaluru. It must NOT silently add
+    // another paneer dish; it looks elsewhere and asks for interstate consent.
+    await request("/api/cart", { method: "DELETE", headers: guestHeaders });
+    const reply = await chat("add paneer biryani to the cart");
+    assert.match(reply, /I proceed/i);
+    const cartAfter = (await request("/api/cart", { headers: guestHeaders })).json as {
+      item_count: number;
+    };
+    assert.equal(cartAfter.item_count, 0);
+
+    const proceed = await chat("I proceed");
+    assert.match(proceed, /paneer biryani/i);
+    const cartFinal = (await request("/api/cart", { headers: guestHeaders })).json as {
+      items: Array<{ name: string }>;
+    };
+    assert.ok(cartFinal.items.length > 0);
+    assert.ok(
+      cartFinal.items.every((i) => /paneer/i.test(i.name) && /biryani/i.test(i.name)),
+      `expected paneer biryani, got ${cartFinal.items.map((i) => i.name).join(", ")}`
+    );
+  });
+
   it("reports unclear or mis-typed emails clearly on login and forgot-password", async () => {
     const typo = await request("/api/auth/forgot-password", {
       method: "POST",

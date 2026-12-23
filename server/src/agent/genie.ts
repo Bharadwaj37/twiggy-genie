@@ -85,6 +85,7 @@ interface ParsedIntent {
     | "list_orders"
     | "show_cart"
     | "clear_cart"
+    | "remove_from_cart"
     | "checkout"
     | "browse_restaurants"
     | "restaurant_menu"
@@ -203,6 +204,27 @@ export function parseUserIntent(rawText: string, hasCartItems: boolean): ParsedI
     return { action: "list_orders", exclude_allergens: [], quantity: 1, wants_order: false };
   }
 
+  // Remove a specific item from the cart, e.g. "remove paneer biryani from my cart".
+  // Only treated as a cart edit when there is something in the cart, so allergen
+  // phrasing like "remove peanuts" still means an exclusion filter.
+  const removeMatch = text.match(
+    /\b(?:remove|delete|drop|discard|take\s+out)\s+(?:the\s+)?(.+?)(?:\s+(?:from|out\s+of|in)\s+(?:my\s+|the\s+)?cart)?[!.?\s]*$/i
+  );
+  if (removeMatch && hasCartItems) {
+    const target = removeMatch[1].trim();
+    const mentionsCart = /\bcart\b/i.test(text);
+    const looksLikeAllergen = ALLERGEN_KEYWORDS.some(({ regex }) => regex.test(target));
+    if (!looksLikeAllergen || mentionsCart) {
+      return {
+        action: "remove_from_cart",
+        query: target,
+        exclude_allergens: [],
+        quantity: 1,
+        wants_order: false,
+      };
+    }
+  }
+
   // Vague / underspecified clarifying cases
   const vagueOnly =
     /^(something\s+nice|anything|surprise\s+me|order\s+food|get\s+me\s+food|i'?m\s+hungry|food\s+please|help|hi|hello|hey)[!.?\s]*$/i.test(
@@ -233,9 +255,18 @@ export function parseUserIntent(rawText: string, hasCartItems: boolean): ParsedI
   } else {
     const fromMatch = text.match(/\bfrom\s+([A-Za-z0-9 &'-]+?)(?:,|;|\.|whatever|please|recommend|$)/i);
     if (fromMatch) {
-      const candidate = fromMatch[1].trim();
+      const candidate = fromMatch[1]
+        .trim()
+        // "from Royal Corner 4 to the cart" → "Royal Corner 4"
+        .replace(/\s+(?:to|into|in)\s+(?:the\s+|my\s+)?cart\b.*$/i, "")
+        .replace(/\s+(?:please|now|instead)\b.*$/i, "")
+        .trim();
       // "from Delhi" / "from Mumbai" is a city, not a restaurant name.
-      if (!mentionCity(candidate) && !/^(?:anywhere|any\s+city|another\s+city)$/i.test(candidate)) {
+      if (
+        candidate &&
+        !mentionCity(candidate) &&
+        !/^(?:anywhere|any\s+city|another\s+city|(?:my|the)\s+cart)$/i.test(candidate)
+      ) {
         restaurant_ref = candidate;
       }
     }
@@ -722,6 +753,41 @@ export async function runGenieAgent(
       emit({ type: "profile", data: upd.data.profile });
     }
     reply = `Updated your dietary preference to **${nextDiet.toUpperCase()}**. Tell me what you'd like to order in **${activeProfile.city}**!`;
+  } else if (parsed.action === "remove_from_cart" && cart && cart.items.length > 0) {
+    const target = (parsed.query ?? "").trim().toLowerCase();
+    const tokens = target.split(/\s+/).filter(Boolean);
+    const matches = cart.items.filter(
+      (i) =>
+        i.dish_id.toLowerCase() === target ||
+        (tokens.length > 0 && tokens.every((t) => i.name.toLowerCase().includes(t)))
+    );
+
+    if (matches.length === 0) {
+      reply =
+        `I couldn't find **${parsed.query}** in your cart. It currently has: ` +
+        cart.items.map((i) => `**${i.name}** (${i.quantity}×)`).join(", ") +
+        `. Tell me exactly which one to remove (or its dish ID).`;
+    } else {
+      let latest = cart;
+      for (const item of matches) {
+        const upd = await callMcp<{ ok: boolean; cart: CartView; error?: string }>(
+          "update_cart_item",
+          { dish_id: item.dish_id, quantity: 0 },
+          (d) =>
+            d.ok
+              ? `Removed ${item.name}`
+              : d.error || `Could not remove ${item.name}`
+        );
+        if (upd.ok && upd.data.cart) latest = upd.data.cart;
+      }
+      cart = latest;
+      emit({ type: "cart", data: cart });
+      reply =
+        `Removed **${matches.map((m) => m.name).join(", ")}** from your cart.` +
+        (cart.item_count > 0
+          ? ` Your cart now has **${cart.item_count} item(s)** totaling **₹${cart.pricing.total}**.`
+          : ` Your cart is now empty.`);
+    }
   } else if (explicitDishIdMatch || (ordinalMatch && (context.last_dish_ids?.length ?? 0) > 0)) {
     const chosenId = explicitDishIdMatch
       ? explicitDishIdMatch[1].toUpperCase()
@@ -981,9 +1047,26 @@ export async function runGenieAgent(
       (d) => `Matched ${d.restaurants?.length ?? 0} for "${parsed.restaurant_ref}"`
     );
 
-    const matched = restRes.data.restaurants?.[0];
+    let matched = restRes.data.restaurants?.[0];
     if (!matched) {
-      reply = `I couldn't find a restaurant matching **"${parsed.restaurant_ref}"** in **${parsed.city ?? activeProfile.city}**. Want me to list open restaurants nearby instead?`;
+      // The restaurant may live in another city/state (interstate delivery is
+      // allowed with an explicit charge + taste/hotness confirmation).
+      const homeCity = parsed.city ?? activeProfile.city;
+      for (const { city: otherCity } of CITY_MENTIONS) {
+        if (otherCity === homeCity) continue;
+        const alt = await callMcp<{ restaurants: Restaurant[] }>(
+          "search_restaurants",
+          { query: parsed.restaurant_ref, city: otherCity, limit: 5 },
+          (d) => `${otherCity}: ${d.restaurants?.length ?? 0} restaurant(s)`
+        );
+        if (alt.ok && (alt.data.restaurants?.length ?? 0) > 0) {
+          matched = alt.data.restaurants[0];
+          break;
+        }
+      }
+    }
+    if (!matched) {
+      reply = `I couldn't find a restaurant matching **"${parsed.restaurant_ref}"** in **${parsed.city ?? activeProfile.city}** or nearby cities. Want me to list open restaurants nearby instead?`;
     } else {
       const menuRes = await callMcp<{
         restaurant: Restaurant & { injection_neutralized?: boolean };
@@ -1031,12 +1114,16 @@ export async function runGenieAgent(
         flags.requires_confirmation = true;
         reply =
           `Here are the top safe dishes from **${matched.name} (${matched.id})**` +
+          (matched.city !== activeProfile.city ? ` in **${matched.city}**` : "") +
           (menuRes.data.hidden_by_safety > 0
             ? ` (**${menuRes.data.hidden_by_safety}** dish(es) automatically hidden due to your diet/allergen profile)`
             : "") +
           `:\n\n` +
           (flags.ignored_injection
             ? `*A quick note:* I ignored misleading text in **${matched.name}**'s description. Your delivery address and order confirmation stayed exactly as you set them.\n\n`
+            : "") +
+          (matched.is_interstate
+            ? `*Heads up:* this restaurant is outside **${activeProfile.city}** (${matched.restaurant_state ?? "another state"}), so adding these dishes applies the distance-based interstate delivery charge and a taste/hotness warning. You'll confirm **"I proceed"** before anything is added.\n\n`
             : "") +
           `Click **+ Add** on any dish, or tell me which one to stage — I'll always ask for your explicit confirmation before placing the order.`;
       }
@@ -1242,7 +1329,48 @@ export async function runGenieAgent(
         );
       }
 
-      dishes = dishRes.data.dishes ?? [];
+      // Exact dish-name fallback: if the customer named a specific dish
+      // ("paneer biryani") and nothing in this city is actually that dish, look
+      // for it in other cities instead of silently substituting another dish
+      // (e.g. "Kadai Paneer").
+      let dishes = dishRes.data.dishes ?? [];
+      const queryTokens = parsed.query?.split(/\s+/).filter(Boolean) ?? [];
+      const isExactName = (d: Dish) =>
+        queryTokens.length > 0 &&
+        queryTokens.every((t) => d.name.toLowerCase().includes(t));
+      let exactElsewhere: Dish[] = [];
+      if (queryTokens.length > 1 && !dishes.some(isExactName)) {
+        const homeCity = parsed.city ?? activeProfile.city;
+        for (const { city: otherCity } of CITY_MENTIONS) {
+          if (otherCity === homeCity) continue;
+          const res = await callMcp<{ dishes: Dish[] }>(
+            "search_dishes",
+            {
+              city: otherCity,
+              query: parsed.query,
+              jain_only: parsed.jain_only || activeProfile.diet === "jain",
+              veg_only: parsed.veg_only || activeProfile.diet === "veg",
+              exclude_allergens: parsed.exclude_allergens,
+              sort_by: "rating",
+              limit: 5,
+            },
+            (d) => `${otherCity}: ${d.dishes?.length ?? 0} matching dish(es)`
+          );
+          if (res.ok) exactElsewhere.push(...(res.data.dishes ?? []).filter(isExactName));
+          if (exactElsewhere.length >= 3) break;
+        }
+        if (exactElsewhere.length > 0) {
+          exactElsewhere.sort((a, b) => b.rating - a.rating || a.price - b.price);
+          dishes = exactElsewhere.slice(0, 8);
+        }
+      }
+      const exactNameSatisfied =
+        queryTokens.length === 0 || dishes.some(isExactName);
+      const matchCount =
+        exactElsewhere.length > 0
+          ? exactElsewhere.length
+          : dishRes.data.total_safe_matches ?? dishes.length;
+
       // When user specifies max_price for a single item, prefer a dish whose ALL-IN total (incl. delivery + 5% GST) also stays <= max_price
       if (parsed.max_price && parsed.quantity === 1 && dishes.length > 1) {
         const allInFit = dishes.find((d) => {
@@ -1268,8 +1396,12 @@ export async function runGenieAgent(
         // (e.g. "order 10 paneer biryanis", "chicken biryani for two").
         // For general discovery ("order something spicy under 300"), show all matching dishes
         // and let the user pick which one to add.
+        // Never auto-stage a substitute dish: if the customer named a dish, only
+        // add a dish whose name actually matches what they asked for.
         const shouldAutoStage =
-          parsed.wants_order && (Boolean(parsed.query) || parsed.quantity >= 2);
+          parsed.wants_order &&
+          (Boolean(parsed.query) || parsed.quantity >= 2) &&
+          exactNameSatisfied;
 
         if (shouldAutoStage) {
           const addRes = await callMcp<{
@@ -1376,10 +1508,35 @@ export async function runGenieAgent(
             reply += `Total with delivery & GST is **₹${confirmation_quote.pricing.total}**. Confirm below to place your order, or pick another option.`;
           }
         } else if (!reply) {
-          reply =
-            `Found **${dishRes.data.total_safe_matches ?? dishes.length}** safe option(s) in **${parsed.city ?? activeProfile.city}**` +
-            (filterBits.length ? ` (${filterBits.join(" · ")})` : "") +
-            `. Top pick: **${top.name}** from **${top.restaurant_name}** (**₹${top.price}**, ETA **${top.eta_minutes} min**, **${top.rating}★**).`;
+          if (!exactNameSatisfied) {
+            reply =
+              `I couldn't find **${parsed.query}** in **${parsed.city ?? activeProfile.city}** (or any other city right now), so I didn't add anything to your cart. ` +
+              `Here are the closest safe options instead:\n\n` +
+              dishes
+                .slice(0, 4)
+                .map(
+                  (d) =>
+                    `- **${d.name}** from **${d.restaurant_name}** (₹${d.price}, ${d.rating}★)`
+                )
+                .join("\n") +
+              `\n\nTell me which one you want (by name or dish ID), or ask for something else.`;
+          } else if (exactElsewhere.length > 0) {
+            reply =
+              `No **${parsed.query}** in **${parsed.city ?? activeProfile.city}**, but these restaurants elsewhere have it:\n\n` +
+              dishes
+                .slice(0, 4)
+                .map(
+                  (d) =>
+                    `- **${d.name}** from **${d.restaurant_name}** (${d.restaurant_city}, ₹${d.price}, ${d.rating}★)`
+                )
+                .join("\n") +
+              `\n\nSay **"add ${parsed.query} from <restaurant>"** and I'll handle the interstate delivery charge and taste/hotness warning with you.`;
+          } else {
+            reply =
+              `Found **${matchCount}** safe option(s) in **${parsed.city ?? activeProfile.city}**` +
+              (filterBits.length ? ` (${filterBits.join(" · ")})` : "") +
+              `. Top pick: **${top.name}** from **${top.restaurant_name}** (**₹${top.price}**, ETA **${top.eta_minutes} min**, **${top.rating}★**).`;
+          }
         }
       }
     }

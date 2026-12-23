@@ -434,7 +434,20 @@ export function searchDishes(
   const preferNonVeg =
     user.diet === "nonveg" && !params.veg_only && !params.jain_only;
 
+  // When the customer names a dish ("paneer biryani"), dishes whose NAME contains
+  // those words must outrank dishes that only match via cuisine/restaurant text.
+  const queryTokens = q ? q.split(/\s+/).filter(Boolean) : [];
+  const nameHits = (dish: Dish) => {
+    if (queryTokens.length === 0) return 0;
+    const name = dish.name.toLowerCase();
+    return queryTokens.reduce((n, t) => n + (name.includes(t) ? 1 : 0), 0);
+  };
+
   const sortFn = (a: Dish, b: Dish) => {
+    if (queryTokens.length > 0) {
+      const diff = nameHits(b) - nameHits(a);
+      if (diff !== 0) return diff;
+    }
     if (preferNonVeg) {
       const aNv = a.veg_type === "nonveg" ? 0 : 1;
       const bNv = b.veg_type === "nonveg" ? 0 : 1;

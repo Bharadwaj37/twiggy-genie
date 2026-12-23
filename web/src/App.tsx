@@ -94,6 +94,14 @@ interface Toast {
   text: string;
 }
 
+/** Stable fingerprint of a cart, used to detect real changes (not just re-reads). */
+function cartSignature(cart: CartView | null): string {
+  if (!cart) return "none";
+  return `${cart.item_count}|${cart.pricing.total}|${cart.items
+    .map((i) => `${i.dish_id}:${i.quantity}`)
+    .join(",")}`;
+}
+
 interface ChatSession {
   id: string;
   title: string;
@@ -170,6 +178,7 @@ export default function App() {
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const cartToggleRef = useRef<HTMLButtonElement>(null);
   const busyRef = useRef(false);
+  const cartRef = useRef<CartView | null>(null);
 
   const pushToast = useCallback(
     (kind: Toast["kind"], text: string) => {
@@ -181,6 +190,17 @@ export default function App() {
     },
     []
   );
+
+  // Any cart change makes older confirmation cards stale (their token no longer
+  // matches the cart), so cancel them instead of letting the user click a dead
+  // "Place Order" button.
+  const cancelPendingQuotes = useCallback(() => {
+    setMessages((prev) =>
+      prev.map((m) =>
+        m.quote_status === "pending" ? { ...m, quote_status: "cancelled" } : m
+      )
+    );
+  }, []);
 
   const closeMobilePanel = useCallback(() => {
     setMobilePanelOpen(false);
@@ -430,6 +450,10 @@ export default function App() {
           void api.listOrders().then((r) => setOrders(r.orders));
         },
         onCart: (nextCart: CartView) => {
+          if (cartSignature(cartRef.current) !== cartSignature(nextCart)) {
+            cancelPendingQuotes();
+          }
+          cartRef.current = nextCart;
           setCart(nextCart);
         },
         onSecurityAlert: (alert) => {
@@ -526,6 +550,8 @@ export default function App() {
   const handleUpdateQty = async (dishId: string, qty: number) => {
     try {
       const res = await api.updateCartItem(dishId, qty);
+      cancelPendingQuotes();
+      cartRef.current = res.cart;
       setCart(res.cart);
     } catch (err) {
       pushToast(
@@ -538,6 +564,8 @@ export default function App() {
   const handleClearCart = async () => {
     try {
       const res = await api.clearCart();
+      cancelPendingQuotes();
+      cartRef.current = res.cart;
       setCart(res.cart);
       pushToast("info", "Cart cleared");
     } catch (err) {
