@@ -28,6 +28,7 @@ import {
 import { DeliveryChargesInfo } from "./DeliveryChargesInfo";
 import { DishCard } from "./DishCard";
 import { FoodImage } from "./FoodImage";
+import { useBackToClose } from "../lib/useBackToClose";
 
 const CUISINES = [
   "Biryani",
@@ -107,6 +108,8 @@ export function PortalHero({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [detailDish]);
+
+  useBackToClose(Boolean(detailDish), () => setDetailDish(null));
 
   const submitSearch = () => {
     const text = search.trim();

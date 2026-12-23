@@ -29,6 +29,7 @@ import { DishCard } from "./components/DishCard";
 import { Header } from "./components/Header";
 import { MarkdownLite } from "./components/MarkdownLite";
 import { PortalHero } from "./components/PortalHero";
+import { useBackToClose } from "./lib/useBackToClose";
 import { ProfileModal } from "./components/ProfileModal";
 import {
   api,
@@ -342,6 +343,17 @@ export default function App() {
     }, 3500);
     return () => clearInterval(timer);
   }, [orders, userId]);
+
+  // Phone/browser Back closes the topmost overlay instead of leaving the app.
+  useBackToClose(
+    authOpen || mobilePanelOpen || modal !== null || pendingInterstate !== null,
+    () => {
+      if (pendingInterstate) setPendingInterstate(null);
+      else if (modal) setModal(null);
+      else if (authOpen) setAuthOpen(false);
+      else if (mobilePanelOpen) closeMobilePanel();
+    }
+  );
 
   useEffect(() => {
     const last = messages[messages.length - 1];
