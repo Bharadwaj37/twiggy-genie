@@ -275,18 +275,18 @@ export function AuthScreen({
 
       {/* Auth form side */}
       <div className="auth-form-bg flex flex-1 items-center justify-center p-5 sm:p-8">
-        <div className="w-full max-w-[430px] rounded-3xl border border-[#EDE4D8] bg-surface/95 p-6 shadow-[0_20px_60px_rgba(255,82,0,0.10)] sm:p-8">
+        <div className="w-full max-w-[430px] rounded-3xl border border-line bg-surface/95 p-6 shadow-[0_20px_60px_rgba(255,82,0,0.10)] sm:p-8">
           <div className="mb-5 flex items-center gap-2.5 lg:hidden">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-[#FF7A2F] to-[#D93800] text-white">
               <Flame className="h-4.5 w-4.5 fill-white" />
             </div>
             <span className="text-[17px] font-extrabold text-ink">
-              Twiggy <span className="text-[#FF5200]">Genie</span>
+              Twiggy <span className="text-saffron">Genie</span>
             </span>
           </div>
 
           {view !== "forgot" && view !== "reset" && view !== "verify" && (
-            <div className="mb-5 flex gap-1 rounded-2xl bg-[#F5F2EC] p-1">
+            <div className="mb-5 flex gap-1 rounded-2xl bg-surface-2 p-1">
               <button
                 type="button"
                 onClick={() => {
@@ -371,7 +371,7 @@ export function AuthScreen({
                   href={previewUrl}
                   target="_blank"
                   rel="noreferrer"
-                  className="mt-2 ml-2 inline-block rounded-lg bg-[#141413] px-3 py-1.5 text-[11.5px] font-bold text-white hover:bg-[#2a2a28]"
+                  className="mt-2 ml-2 inline-block rounded-lg bg-ink px-3 py-1.5 text-[11.5px] font-bold text-canvas hover:opacity-90"
                 >
                   Open sent email
                 </a>
@@ -383,14 +383,14 @@ export function AuthScreen({
             <>
               <a
                 href="/api/auth/google"
-                className="flex w-full items-center justify-center gap-2.5 rounded-xl border border-[#DDD7CD] bg-surface px-4 py-2.5 text-[13px] font-bold text-ink shadow-xs transition-colors hover:bg-surface-2"
+                className="flex w-full items-center justify-center gap-2.5 rounded-xl border border-line-strong bg-surface px-4 py-2.5 text-[13px] font-bold text-ink shadow-xs transition-colors hover:bg-surface-2"
               >
                 <GoogleMark />
                 Continue with Google
               </a>
-              <div className="my-4 flex items-center gap-3 text-[11px] font-semibold uppercase tracking-wide text-[#A8A29E]">
-                <span className="h-px flex-1 bg-[#EDE4D8]" /> or with email{" "}
-                <span className="h-px flex-1 bg-[#EDE4D8]" />
+              <div className="my-4 flex items-center gap-3 text-[11px] font-semibold uppercase tracking-wide text-ink-faint">
+                <span className="h-px flex-1 bg-line" /> or with email{" "}
+                <span className="h-px flex-1 bg-line" />
               </div>
             </>
           )}
@@ -411,7 +411,7 @@ export function AuthScreen({
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     placeholder="e.g. Priya Nair"
-                    className="mt-1 w-full rounded-xl border border-line px-3 py-2.5 text-[13px] font-semibold outline-none focus:border-[#FF5200]"
+                    className="mt-1 w-full rounded-xl border border-line px-3 py-2.5 text-[13px] font-semibold bg-surface text-ink placeholder:text-ink-faint outline-none focus:border-saffron"
                   />
                 </div>
               )}
@@ -422,7 +422,7 @@ export function AuthScreen({
                     Email address
                   </label>
                   <div className="relative mt-1">
-                    <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#A8A29E]" />
+                    <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-faint" />
                     <input
                       required
                       type="email"
@@ -430,7 +430,7 @@ export function AuthScreen({
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       placeholder="you@example.com"
-                      className="w-full rounded-xl border border-line py-2.5 pl-9 pr-3 text-[13px] font-semibold outline-none focus:border-[#FF5200]"
+                      className="w-full rounded-xl border border-line py-2.5 pl-9 pr-3 text-[13px] font-semibold bg-surface text-ink placeholder:text-ink-faint outline-none focus:border-saffron"
                     />
                   </div>
                 </div>
@@ -442,7 +442,7 @@ export function AuthScreen({
                     Password
                   </label>
                   <div className="relative mt-1">
-                    <LockKeyhole className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#A8A29E]" />
+                    <LockKeyhole className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-faint" />
                     <input
                       required
                       minLength={view === "signin" ? 1 : 8}
@@ -453,7 +453,7 @@ export function AuthScreen({
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       placeholder={view === "signin" ? "Your password" : "At least 8 characters"}
-                      className="w-full rounded-xl border border-line py-2.5 pl-9 pr-3 text-[13px] font-semibold outline-none focus:border-[#FF5200]"
+                      className="w-full rounded-xl border border-line py-2.5 pl-9 pr-3 text-[13px] font-semibold bg-surface text-ink placeholder:text-ink-faint outline-none focus:border-saffron"
                     />
                   </div>
                   {view === "signin" && (
@@ -464,7 +464,7 @@ export function AuthScreen({
                         setError(null);
                         setNotice(null);
                       }}
-                      className="mt-1.5 text-[11.5px] font-semibold text-[#FF5200] hover:underline cursor-pointer"
+                      className="mt-1.5 text-[11.5px] font-semibold text-saffron hover:underline cursor-pointer"
                     >
                       Forgot password?
                     </button>
@@ -486,8 +486,8 @@ export function AuthScreen({
                           onClick={() => setDiet(d.value)}
                           className={`rounded-xl border px-2.5 py-2 text-left cursor-pointer ${
                             diet === d.value
-                              ? "border-[#0D8A52] bg-emerald-50"
-                              : "border-line bg-surface hover:border-emerald-300"
+                              ? "border-basil bg-basil/10"
+                              : "border-line bg-surface hover:border-basil/40"
                           }`}
                         >
                           <span className="block text-[12px] font-bold text-ink">
@@ -501,7 +501,7 @@ export function AuthScreen({
 
                   <div>
                     <label className="flex items-center gap-1 text-[11px] font-bold uppercase tracking-wide text-ink-soft">
-                      <ShieldCheck className="h-3.5 w-3.5 text-[#0D8A52]" /> Allergens to block
+                      <ShieldCheck className="h-3.5 w-3.5 text-basil" /> Allergens to block
                     </label>
                     <div className="mt-1.5 flex flex-wrap gap-1.5">
                       {ALLERGENS.map((a) => {
@@ -513,8 +513,8 @@ export function AuthScreen({
                             onClick={() => toggleAllergen(a)}
                             className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold capitalize cursor-pointer ${
                               active
-                                ? "border-red-500 bg-red-50 text-red-700"
-                                : "border-line bg-surface text-[#57534E]"
+                                ? "border-red-500/60 bg-red-500/10 text-red-500"
+                                : "border-line bg-surface text-ink-soft"
                             }`}
                           >
                             {active ? `No ${a.replace("_", " ")}` : a.replace("_", " ")}
@@ -532,7 +532,7 @@ export function AuthScreen({
                       <select
                         value={city}
                         onChange={(e) => setCity(e.target.value as City)}
-                        className="mt-1 w-full rounded-xl border border-line bg-surface px-2.5 py-2.5 text-[13px] font-semibold outline-none"
+                        className="mt-1 w-full rounded-xl border border-line bg-surface px-2.5 py-2.5 text-[13px] font-semibold text-ink outline-none focus:border-saffron"
                       >
                         {CITIES.map((c) => (
                           <option key={c} value={c}>
@@ -550,7 +550,7 @@ export function AuthScreen({
                         value={budget}
                         onChange={(e) => setBudget(e.target.value)}
                         placeholder="e.g. 350"
-                        className="mt-1 w-full rounded-xl border border-line px-2.5 py-2.5 text-[13px] font-semibold outline-none focus:border-[#FF5200]"
+                        className="mt-1 w-full rounded-xl border border-line px-2.5 py-2.5 text-[13px] font-semibold bg-surface text-ink placeholder:text-ink-faint outline-none focus:border-saffron"
                       />
                     </div>
                   </div>
@@ -599,13 +599,13 @@ export function AuthScreen({
             <button
               type="button"
               onClick={onCancel}
-              className="mt-3 w-full rounded-xl border border-line bg-surface-2 py-2.5 text-[12.5px] font-bold text-[#57534E] hover:bg-[#F5F2EC] cursor-pointer"
+              className="mt-3 w-full rounded-xl border border-line bg-surface-2 py-2.5 text-[12.5px] font-bold text-ink-soft hover:bg-surface-3 cursor-pointer"
             >
               Continue as guest (nothing is saved)
             </button>
           )}
 
-          <p className="mt-5 border-t border-[#F0ECE6] pt-4 text-center text-[11px] leading-relaxed text-[#A8A29E]">
+          <p className="mt-5 border-t border-line pt-4 text-center text-[11px] leading-relaxed text-ink-faint">
             Sign-in is optional — guests browse freely with nothing saved.
             Signed-in accounts save your diet, cart and orders securely. Genie
             never places an order without your explicit confirmation.

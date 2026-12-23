@@ -453,16 +453,25 @@ export async function sendEmail(to: string, subject: string, html: string): Prom
 
   const transport =
     provider === "gmail"
-      ? nodemailer.createTransport({
-          service: "gmail",
-          auth: {
-            user: process.env.GMAIL_USER!.trim(),
-            pass: process.env.GMAIL_APP_PASSWORD!.replace(/\s+/g, ""),
-          },
-          connectionTimeout: 10_000,
-          greetingTimeout: 10_000,
-          socketTimeout: 15_000,
-        })
+      ? (() => {
+          // Explicit host/port instead of `service: "gmail"`: many hosts block
+          // port 465, while 587 with STARTTLS is usually allowed. Override with
+          // GMAIL_SMTP_PORT=465 if your environment prefers implicit TLS.
+          const port = Number(process.env.GMAIL_SMTP_PORT || 587);
+          return nodemailer.createTransport({
+            host: "smtp.gmail.com",
+            port,
+            secure: port === 465,
+            requireTLS: port !== 465,
+            auth: {
+              user: process.env.GMAIL_USER!.trim(),
+              pass: process.env.GMAIL_APP_PASSWORD!.replace(/\s+/g, ""),
+            },
+            connectionTimeout: 15_000,
+            greetingTimeout: 15_000,
+            socketTimeout: 20_000,
+          });
+        })()
       : nodemailer.createTransport({
           host: process.env.SMTP_HOST!.trim(),
           port: Number(process.env.SMTP_PORT || 587),

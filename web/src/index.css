@@ -107,6 +107,20 @@
     outline-offset: 2px;
   }
 
+  /* Chrome autofill paints its own near-white background, which made text
+     invisible in dark mode. Keep the themed surface and ink colour instead. */
+  input:-webkit-autofill,
+  input:-webkit-autofill:hover,
+  input:-webkit-autofill:focus,
+  textarea:-webkit-autofill,
+  select:-webkit-autofill {
+    -webkit-text-fill-color: var(--ink);
+    -webkit-box-shadow: 0 0 0 1000px var(--surface) inset;
+    box-shadow: 0 0 0 1000px var(--surface) inset;
+    caret-color: var(--ink);
+    transition: background-color 9999s ease-out 0s;
+  }
+
   ::selection {
     background: color-mix(in srgb, var(--saffron) 26%, transparent);
   }

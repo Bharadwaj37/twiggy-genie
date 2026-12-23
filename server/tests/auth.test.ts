@@ -25,6 +25,16 @@ async function request(path: string, init: RequestInit = {}) {
 }
 
 before(async () => {
+  // The local .env may hold real Gmail/Resend credentials; tests must never
+  // send real email or depend on a provider being configured.
+  delete process.env.GMAIL_USER;
+  delete process.env.GMAIL_APP_PASSWORD;
+  delete process.env.SMTP_HOST;
+  delete process.env.SMTP_USER;
+  delete process.env.SMTP_PASS;
+  delete process.env.RESEND_API_KEY;
+  delete process.env.EMAIL_FROM;
+
   const app = createApp();
   server = await new Promise((resolve) => {
     const s = app.listen(0, "127.0.0.1", () => resolve(s));
