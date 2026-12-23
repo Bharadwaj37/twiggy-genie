@@ -1,46 +1,36 @@
 /**
- * Real-food photography placeholders (Unsplash CDN, verified reachable).
- * Swapping in the client's own shots later only means replacing these URLs.
+ * Local WebP dish imagery (46 shared thumbnails from the Twiggy dataset).
+ * Every dish record carries its own `image` path, so variants of the same food
+ * (Regular / Large / Special / Combo) resolve to the same local file.
  */
-const photo = (id: string, width = 900) =>
-  `https://images.unsplash.com/photo-${id}?auto=format&fit=crop&w=${width}&q=80`;
 
-const POOLS = {
-  hero: ["1504674900247-0877df9cc836", "1555939594-58d7cb561ad1"],
-  biryani: ["1631515243349-e0cb75fb8d3a", "1705174299330-939dd03cc864"],
-  dosa: ["1694849789325-914b71ab4075", "1743517894265-c86ab035adef"],
-  curry: [
-    "1585937421612-70a008356fbe",
-    "1603894584373-5ac82b2ae398",
-    "1618449840665-9ed506d73a34",
-  ],
-  chinese: [
-    "1585032226651-759b368d7246",
-    "1569718212165-3a8278d5f624",
-    "1496116218417-1a781b1c416c",
-  ],
-  street: ["1552912470-ee2e96439539", "1603088549155-6ae9395b928f"],
-  salad: [
-    "1546069901-ba9599a7e63c",
-    "1512621776951-a57141f2eefd",
-    "1607532941433-304659e8198a",
-  ],
-  dessert: [
-    "1551024601-bec78aea704b",
-    "1563805042-7684c019e1cb",
-    "1565958011703-44f9829ba187",
-  ],
-  seafood: [
-    "1615141982883-c7ad0e69fd62",
-    "1467003909585-2f8a72700288",
-    "1563379926898-05f4575a45d8",
-  ],
-  burger: ["1568901346375-23c9450c58cd", "1586190848861-99aa4a171e90"],
-  pizza: ["1513104890138-7c749659a591", "1565299624946-b28f40a0ae38"],
-  restaurant: ["1517248135467-4c7edcad34c4", "1552566626-52f8b828add9"],
+/** Local generic food photo used when a dish thumbnail is missing or fails. */
+export const FALLBACK_DISH_IMAGE = "/images/veg_thali_coastal.webp";
+
+/** Turn the dataset's relative `images/x.webp` path into a root-absolute URL. */
+export function localImagePath(image?: string): string | undefined {
+  if (!image) return undefined;
+  const clean = image.replace(/^\.?\//, "").replace(/^\/+/, "");
+  return clean ? `/${clean}` : undefined;
+}
+
+const img = (file: string) => `/images/${file}.webp`;
+
+/** Curated local pools per food family, used for cuisine covers and fallbacks. */
+const LOCAL_POOLS = {
+  biryani: [img("hyderabadi_chicken_biryani"), img("veg_dum_biryani"), img("egg_biryani"), img("mutton_biryani")],
+  dosa: [img("masala_dosa"), img("mysore_masala_dosa"), img("idli_sambar"), img("medu_vada"), img("rava_upma")],
+  curry: [img("paneer_butter_masala"), img("dal_makhani"), img("kadai_paneer"), img("butter_chicken"), img("rogan_josh")],
+  chinese: [img("veg_hakka_noodles"), img("schezwan_fried_rice"), img("veg_manchurian"), img("kung_pao_chicken"), img("chilli_paneer")],
+  street: [img("pav_bhaji"), img("pani_puri"), img("bhel_puri"), img("vada_pav"), img("dabeli"), img("chole_bhature")],
+  healthy: [img("quinoa_salad"), img("sprouts_chaat"), img("paneer_tikka_salad"), img("millet_khichdi"), img("grilled_chicken_bowl")],
+  dessert: [img("gulab_jamun"), img("rasmalai"), img("fruit_custard"), img("chocolate_brownie"), img("peanut_chikki")],
+  seafood: [img("prawn_curry"), img("fish_fry"), img("crab_masala"), img("chettinad_chicken")],
+  rice: [img("jeera_rice"), img("lemon_rice"), img("egg_fried_rice")],
+  general: [img("veg_thali_coastal"), img("paneer_biryani"), img("aloo_paratha"), img("chicken_kathi_roll")],
 } as const;
 
-type PoolName = keyof typeof POOLS;
+type PoolName = keyof typeof LOCAL_POOLS;
 
 function hash(text: string): number {
   let h = 0;
@@ -48,9 +38,9 @@ function hash(text: string): number {
   return Math.abs(h);
 }
 
-function pick(pool: PoolName, seed: string, width = 900): string {
-  const list = POOLS[pool];
-  return photo(list[hash(seed) % list.length], width);
+function pick(pool: PoolName, seed: string): string {
+  const list = LOCAL_POOLS[pool];
+  return list[hash(seed) % list.length];
 }
 
 const CUISINE_POOL: Record<string, PoolName> = {
@@ -59,44 +49,49 @@ const CUISINE_POOL: Record<string, PoolName> = {
   "North Indian": "curry",
   Chinese: "chinese",
   "Street Food": "street",
-  Healthy: "salad",
+  Healthy: "healthy",
   Desserts: "dessert",
   Seafood: "seafood",
 };
 
-export function cuisineImage(cuisine: string, seed = cuisine, width = 900): string {
-  return pick(CUISINE_POOL[cuisine] ?? "curry", seed, width);
+export function cuisineImage(cuisine: string, seed = cuisine, _width?: number): string {
+  return pick(CUISINE_POOL[cuisine] ?? "general", seed);
 }
 
 export function dishImage(
-  dish: { id: string; name: string; restaurant_cuisine: string },
-  width = 900
+  dish: { id: string; name: string; restaurant_cuisine: string; image?: string },
+  _width?: number
 ): string {
+  // The dataset's own mapping always wins.
+  const local = localImagePath(dish.image);
+  if (local) return local;
+
+  // Fall back to a related local thumbnail by dish name, then cuisine.
   const name = dish.name.toLowerCase();
-  let pool: PoolName = CUISINE_POOL[dish.restaurant_cuisine] ?? "curry";
-  if (/biryani|pulao|rice/.test(name)) pool = "biryani";
+  let pool: PoolName = CUISINE_POOL[dish.restaurant_cuisine] ?? "general";
+  if (/biryani|pulao/.test(name)) pool = "biryani";
   else if (/dosa|idli|vada|uttapam|upma/.test(name)) pool = "dosa";
-  else if (/pizza/.test(name)) pool = "pizza";
-  else if (/burger|sandwich/.test(name)) pool = "burger";
-  else if (/cake|sweet|dessert|gulab|halwa|kheer|jamun|brownie|ice cream|laddu|payasam/.test(name))
+  else if (/fried rice|noodle|manchurian|soup|chilli|chili|momo/.test(name)) pool = "chinese";
+  else if (/salad|sprout|quinoa|khichdi|bowl/.test(name)) pool = "healthy";
+  else if (/cake|sweet|dessert|gulab|halwa|kheer|jamun|brownie|ice cream|payasam|chikki|custard/.test(name))
     pool = "dessert";
-  else if (/salad|bowl|sprout|quinoa|healthy/.test(name)) pool = "salad";
-  else if (/soup|noodle|manchurian|fried rice|chilli|chili|momo|dim sum/.test(name)) pool = "chinese";
   else if (/fish|prawn|shrimp|crab|lobster/.test(name)) pool = "seafood";
+  else if (/rice/.test(name)) pool = "rice";
+  else if (/chaat|puri|bhaji|vada pav|dabeli|bhel|paratha/.test(name)) pool = "street";
   else if (/paneer|chicken|mutton|curry|masala|butter|kebab|tikka/.test(name)) pool = "curry";
-  return pick(pool, dish.id + dish.name, width);
+  return pick(pool, dish.id + dish.name);
 }
 
 export function restaurantImage(
   restaurant: { id: string; name: string; cuisine: string },
-  width = 900
+  _width = 900
 ): string {
-  return cuisineImage(restaurant.cuisine, restaurant.id + restaurant.name, width);
+  return cuisineImage(restaurant.cuisine, restaurant.id + restaurant.name);
 }
 
-export const HERO_IMAGE = photo(POOLS.hero[0], 1600);
-export const HERO_IMAGE_ALT = photo(POOLS.hero[1], 1600);
-export const RESTAURANT_COVER = photo(POOLS.restaurant[0], 1400);
+export const HERO_IMAGE = img("veg_thali_coastal");
+export const HERO_IMAGE_ALT = img("hyderabadi_chicken_biryani");
+export const RESTAURANT_COVER = img("veg_thali_coastal");
 
 /** Small editorial tags derived from real dish metadata (no invented facts). */
 export function dishTags(dish: {

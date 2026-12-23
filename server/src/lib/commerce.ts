@@ -778,6 +778,7 @@ export function addToCart(
       spice_level: dish.spice_level,
       allergens: dish.allergens,
       prep_minutes: dish.prep_minutes,
+      image: dish.image,
     });
   }
   cart.restaurant_id = cart.items[0]?.restaurant_id ?? null;

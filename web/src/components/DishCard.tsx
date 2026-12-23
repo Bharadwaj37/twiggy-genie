@@ -1,6 +1,6 @@
 import { Clock, Flame, Leaf, Minus, Plus, Star, Users } from "lucide-react";
 import type { Dish } from "../types";
-import { dishImage, dishTags } from "../lib/foodImages";
+import { FALLBACK_DISH_IMAGE, dishImage, dishTags } from "../lib/foodImages";
 import { FoodImage } from "./FoodImage";
 
 function formatEta(minutes: number): string {
@@ -53,6 +53,7 @@ export function DishCard({
           src={dishImage(dish)}
           alt={dish.name}
           emoji="🍲"
+          fallbackSrc={FALLBACK_DISH_IMAGE}
           className="aspect-[4/3] w-full"
           imgClassName="transition-transform duration-[900ms] ease-out group-hover:scale-[1.05]"
         />

@@ -17,7 +17,7 @@ import {
   XCircle,
 } from "lucide-react";
 import type { CartView, Order, OrderStatus } from "../types";
-import { dishImage } from "../lib/foodImages";
+import { FALLBACK_DISH_IMAGE, dishImage } from "../lib/foodImages";
 import { DeliveryChargesInfo } from "./DeliveryChargesInfo";
 import { FoodImage } from "./FoodImage";
 
@@ -183,11 +183,13 @@ export function CartPanel({
                           id: item.dish_id,
                           name: item.name,
                           restaurant_cuisine: "North Indian",
+                          image: item.image,
                         },
                         240
                       )}
                       alt={item.name}
                       emoji="🍲"
+                      fallbackSrc={FALLBACK_DISH_IMAGE}
                       className="h-14 w-14 shrink-0 rounded-[14px]"
                     />
                     <div className="min-w-0 flex-1">

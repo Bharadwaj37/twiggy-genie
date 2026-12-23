@@ -10,7 +10,7 @@ import {
   X,
 } from "lucide-react";
 import type { ConfirmationQuote } from "../types";
-import { dishImage } from "../lib/foodImages";
+import { FALLBACK_DISH_IMAGE, dishImage } from "../lib/foodImages";
 import { FoodImage } from "./FoodImage";
 
 export function ConfirmationCard({
@@ -93,11 +93,13 @@ export function ConfirmationCard({
                     id: item.dish_id,
                     name: item.name,
                     restaurant_cuisine: "North Indian",
+                    image: item.image,
                   },
                   200
                 )}
                 alt={item.name}
                 emoji="🍲"
+                fallbackSrc={FALLBACK_DISH_IMAGE}
                 className="h-10 w-10 shrink-0 rounded-[11px]"
               />
               <div className="min-w-0 flex-1">

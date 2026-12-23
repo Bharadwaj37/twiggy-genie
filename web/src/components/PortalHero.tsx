@@ -18,7 +18,13 @@ import {
   X,
 } from "lucide-react";
 import type { Dish, UserProfile } from "../types";
-import { HERO_IMAGE, cuisineImage, dishImage, dishTags } from "../lib/foodImages";
+import {
+  FALLBACK_DISH_IMAGE,
+  HERO_IMAGE,
+  cuisineImage,
+  dishImage,
+  dishTags,
+} from "../lib/foodImages";
 import { DeliveryChargesInfo } from "./DeliveryChargesInfo";
 import { DishCard } from "./DishCard";
 import { FoodImage } from "./FoodImage";
@@ -249,6 +255,7 @@ export function PortalHero({
                   src={dishImage(dish, 600)}
                   alt={dish.name}
                   emoji="🍛"
+                  fallbackSrc={FALLBACK_DISH_IMAGE}
                   className="h-[132px] w-full"
                   imgClassName="transition-transform duration-700 group-hover:scale-105"
                 >
@@ -414,6 +421,7 @@ export function PortalHero({
                 src={dishImage(detailDish, 900)}
                 alt={detailDish.name}
                 emoji="🍲"
+                fallbackSrc={FALLBACK_DISH_IMAGE}
                 priority
                 className="h-[190px] w-full rounded-[20px]"
                 imgClassName="transition-transform duration-700"

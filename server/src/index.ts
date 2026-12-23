@@ -182,7 +182,14 @@ export function createApp() {
   if (webDist) {
     app.use(express.static(webDist));
     app.get("/{*splat}", (req: Request, res: Response) => {
-      if (req.path.startsWith("/api/") || req.path.startsWith("/mcp")) {
+      if (
+        req.path.startsWith("/api/") ||
+        req.path.startsWith("/mcp") ||
+        // Never answer a missing static asset (image, JS, CSS) with index.html:
+        // browsers would try to decode HTML as an image and caching breaks.
+        req.path.startsWith("/images/") ||
+        req.path.startsWith("/assets/")
+      ) {
         res.status(404).json({ error: "Not found" });
         return;
       }

@@ -84,6 +84,8 @@ export interface Dish {
   price: number;
   prep_minutes: number;
   rating: number;
+  /** Relative path to the shared local WebP thumbnail (e.g. "images/dabeli.webp"). */
+  image?: string;
   distance_km?: number;
   travel_minutes?: number;
   eta_minutes?: number;
@@ -109,6 +111,7 @@ export interface CartItem {
   spice_level: number;
   allergens: Allergen[];
   prep_minutes: number;
+  image?: string;
 }
 
 export interface PricingBreakdown {
