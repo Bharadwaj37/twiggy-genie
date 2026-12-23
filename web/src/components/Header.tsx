@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import {
   Bot,
   Flame,
+  Leaf,
   LogIn,
   MapPin,
   Moon,
@@ -9,7 +10,7 @@ import {
   Sun,
   UserCheck,
 } from "lucide-react";
-import type { City, UserProfile } from "../types";
+import type { City, Diet, UserProfile } from "../types";
 
 const CITIES: City[] = [
   "Bengaluru",
@@ -40,6 +41,7 @@ export function Header({
   profile,
   signedIn,
   onCityChange,
+  onDietChange,
   onOpenProfile,
   onOpenAuth,
   onOpenConnect,
@@ -48,6 +50,7 @@ export function Header({
   profile: UserProfile | null;
   signedIn: boolean;
   onCityChange: (city: City) => void;
+  onDietChange: (diet: Diet) => void;
   onOpenProfile: () => void;
   onOpenAuth: () => void;
   onOpenConnect: () => void;
@@ -96,6 +99,22 @@ export function Header({
             ))}
           </select>
         </div>
+
+        {/* Eating preference (veg / non-veg / egg / jain) */}
+        <label className="hidden items-center gap-1 rounded-full border border-line bg-surface/80 px-2.5 py-1.5 text-[11.5px] shadow-sm sm:flex">
+          <Leaf className="h-3.5 w-3.5 text-basil" />
+          <select
+            value={profile?.diet ?? "veg"}
+            onChange={(e) => onDietChange(e.target.value as Diet)}
+            className="cursor-pointer bg-transparent font-semibold text-ink outline-none"
+            aria-label="Eating preference"
+          >
+            <option value="veg">Veg</option>
+            <option value="nonveg">Non-veg</option>
+            <option value="egg">Egg</option>
+            <option value="jain">Jain</option>
+          </select>
+        </label>
 
         {/* Catalogue */}
         <button
@@ -176,6 +195,20 @@ export function Header({
                 {c}
               </option>
             ))}
+          </select>
+        </label>
+        <label className="inline-flex shrink-0 items-center gap-1 rounded-full border border-line bg-surface/80 px-2.5 py-1.5 text-[11.5px] shadow-sm">
+          <Leaf className="h-3.5 w-3.5 text-basil" />
+          <select
+            value={profile?.diet ?? "veg"}
+            onChange={(e) => onDietChange(e.target.value as Diet)}
+            className="cursor-pointer bg-transparent font-semibold text-ink outline-none"
+            aria-label="Eating preference"
+          >
+            <option value="veg">Veg</option>
+            <option value="nonveg">Non-veg</option>
+            <option value="egg">Egg</option>
+            <option value="jain">Jain</option>
           </select>
         </label>
         <button

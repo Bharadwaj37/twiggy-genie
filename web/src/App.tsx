@@ -853,6 +853,7 @@ export default function App() {
         profile={profile}
         signedIn={signedIn}
         onCityChange={handleCityChange}
+        onDietChange={handleDietChange}
         onOpenProfile={() => setModal("profile")}
         onOpenAuth={() => setAuthOpen(true)}
         onOpenConnect={() => setModal("connect")}
