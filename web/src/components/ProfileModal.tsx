@@ -104,19 +104,19 @@ export function ProfileModal({
         role="dialog"
         aria-modal="true"
         aria-label="Your account and safety settings"
-        className="flex max-h-[88vh] w-full max-w-xl flex-col overflow-hidden rounded-3xl border border-[#E7E2D9] bg-[#FAF8F5] shadow-2xl animate-pop"
+        className="flex max-h-[88vh] w-full max-w-xl flex-col overflow-hidden rounded-3xl border border-line bg-surface-2 shadow-2xl animate-pop"
         onClick={(event) => event.stopPropagation()}
       >
-        <div className="flex items-center justify-between border-b border-[#E7E2D9] bg-white px-5 py-4">
+        <div className="flex items-center justify-between border-b border-line bg-surface px-5 py-4">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#FFF5EE] text-[#FF5200]">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-saffron/10 text-saffron">
               <User className="h-4.5 w-4.5" />
             </div>
             <div>
-              <h2 className="text-[16px] font-extrabold text-[#141413]">
+              <h2 className="text-[16px] font-extrabold text-ink">
                 Your account &amp; safety settings
               </h2>
-              <p className="text-[12px] text-[#78716C]">
+              <p className="text-[12px] text-ink-soft">
                 {activeProfile.name} · {activeProfile.email} · {provider === "google" ? "Google" : "Email"} sign-in
               </p>
             </div>
@@ -125,7 +125,7 @@ export function ProfileModal({
             type="button"
             aria-label="Close profile panel"
             onClick={onClose}
-            className="rounded-xl p-1.5 text-[#78716C] hover:bg-[#F5F2EC] cursor-pointer"
+            className="rounded-xl p-1.5 text-ink-soft hover:bg-surface-2 cursor-pointer"
           >
             <X className="h-5 w-5" />
           </button>
@@ -136,8 +136,8 @@ export function ProfileModal({
             <div
               className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-[12px] font-semibold ${
                 emailVerified
-                  ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-                  : "border-amber-200 bg-amber-50 text-amber-900"
+                  ? "border-basil/30 bg-basil/10 text-basil"
+                  : "border-turmeric/40 bg-turmeric/10 text-ink-soft"
               }`}
             >
               <span className="flex items-center gap-1.5">
@@ -148,7 +148,7 @@ export function ProfileModal({
                 <button
                   type="button"
                   onClick={() => void resendVerification()}
-                  className="font-bold text-[#FF5200] hover:underline cursor-pointer"
+                  className="font-bold text-saffron hover:underline cursor-pointer"
                 >
                   Resend link
                 </button>
@@ -161,7 +161,7 @@ export function ProfileModal({
 
           {/* Diet selector */}
           <div>
-            <label className="text-[11px] font-bold uppercase tracking-wide text-[#78716C]">
+            <label className="text-[11px] font-bold uppercase tracking-wide text-ink-soft">
               Dietary Preference
             </label>
             <div className="mt-2 grid grid-cols-2 gap-2">
@@ -172,12 +172,12 @@ export function ProfileModal({
                   onClick={() => setDiet(d.value)}
                   className={`rounded-xl border p-2.5 text-left transition-colors cursor-pointer ${
                     diet === d.value
-                      ? "border-[#0D8A52] bg-emerald-50"
-                      : "border-[#E7E2D9] bg-white hover:border-emerald-300"
+                      ? "border-basil bg-basil/10"
+                      : "border-line bg-surface hover:border-emerald-300"
                   }`}
                 >
-                  <p className="text-[13px] font-bold text-[#141413]">{d.label}</p>
-                  <p className="text-[11px] text-[#78716C]">{d.desc}</p>
+                  <p className="text-[13px] font-bold text-ink">{d.label}</p>
+                  <p className="text-[11px] text-ink-soft">{d.desc}</p>
                 </button>
               ))}
             </div>
@@ -185,8 +185,8 @@ export function ProfileModal({
 
           {/* Allergen guards */}
           <div>
-            <label className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-[#78716C]">
-              <ShieldCheck className="h-3.5 w-3.5 text-[#0D8A52]" />
+            <label className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-ink-soft">
+              <ShieldCheck className="h-3.5 w-3.5 text-basil" />
               Hard-Blocked Allergens
             </label>
             <div className="mt-2 flex flex-wrap gap-2">
@@ -200,7 +200,7 @@ export function ProfileModal({
                     className={`rounded-full border px-3 py-1.5 text-[12px] font-semibold capitalize transition-colors cursor-pointer ${
                       active
                         ? "border-red-500 bg-red-50 text-red-700"
-                        : "border-[#E7E2D9] bg-white text-[#57534E] hover:border-red-300"
+                        : "border-line bg-surface text-ink-soft hover:border-red-300"
                     }`}
                   >
                     {active ? `No ${a.replace("_", " ")}` : a.replace("_", " ")}
@@ -213,13 +213,13 @@ export function ProfileModal({
           {/* City & Budget */}
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="text-[11px] font-bold uppercase tracking-wide text-[#78716C]">
+              <label className="text-[11px] font-bold uppercase tracking-wide text-ink-soft">
                 City
               </label>
               <select
                 value={city}
                 onChange={(e) => setCity(e.target.value as City)}
-                className="mt-1.5 w-full rounded-xl border border-[#E7E2D9] bg-white px-3 py-2 text-[13px] font-semibold outline-none"
+                className="mt-1.5 w-full rounded-xl border border-line bg-surface px-3 py-2 text-[13px] font-semibold outline-none"
               >
                 {CITIES.map((c) => (
                   <option key={c} value={c}>
@@ -229,7 +229,7 @@ export function ProfileModal({
               </select>
             </div>
             <div>
-              <label className="text-[11px] font-bold uppercase tracking-wide text-[#78716C]">
+              <label className="text-[11px] font-bold uppercase tracking-wide text-ink-soft">
                 Target Budget (₹)
               </label>
               <input
@@ -237,15 +237,15 @@ export function ProfileModal({
                 value={budget}
                 onChange={(e) => setBudget(e.target.value)}
                 placeholder="e.g. 350"
-                className="mt-1.5 w-full rounded-xl border border-[#E7E2D9] bg-white px-3 py-2 text-[13px] font-semibold outline-none focus:border-[#FF5200]"
+                className="mt-1.5 w-full rounded-xl border border-line bg-surface px-3 py-2 text-[13px] font-semibold outline-none focus:border-saffron"
               />
             </div>
           </div>
 
           {/* Saved Address */}
           <div>
-            <label className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-[#78716C]">
-              <MapPin className="h-3.5 w-3.5 text-[#FF5200]" />
+            <label className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-ink-soft">
+              <MapPin className="h-3.5 w-3.5 text-saffron" />
               Saved Delivery Address
             </label>
             <div className="mt-2 space-y-1.5">
@@ -258,25 +258,25 @@ export function ProfileModal({
                     onClick={() => setAddressId(addr.id)}
                     className={`w-full rounded-xl border px-3 py-2 text-left text-[12.5px] cursor-pointer ${
                       addressId === addr.id
-                        ? "border-[#FF5200] bg-[#FFF5EE]"
-                        : "border-[#E7E2D9] bg-white"
+                        ? "border-saffron bg-saffron/10"
+                        : "border-line bg-surface"
                     }`}
                   >
-                    <span className="font-bold text-[#141413]">
+                    <span className="font-bold text-ink">
                       {addr.label} · {addr.area}
                     </span>
-                    <p className="text-[11.5px] text-[#78716C]">{addr.line1}</p>
+                    <p className="text-[11.5px] text-ink-soft">{addr.line1}</p>
                   </button>
                 ))}
             </div>
           </div>
         </div>
 
-        <div className="flex items-center justify-between gap-2 border-t border-[#E7E2D9] bg-white px-5 py-3">
+        <div className="flex items-center justify-between gap-2 border-t border-line bg-surface px-5 py-3">
           <button
             type="button"
             onClick={() => void onSignOut()}
-            className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-[12.5px] font-bold text-[#78716C] hover:bg-red-50 hover:text-red-700 cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-[12.5px] font-bold text-ink-soft hover:bg-red-50 hover:text-red-700 cursor-pointer"
           >
             <LogOut className="h-4 w-4" /> Sign out
           </button>
@@ -284,7 +284,7 @@ export function ProfileModal({
             <button
               type="button"
               onClick={onClose}
-              className="rounded-xl border border-[#E7E2D9] px-4 py-2 text-[13px] font-semibold text-[#57534E] cursor-pointer"
+              className="rounded-xl border border-line px-4 py-2 text-[13px] font-semibold text-ink-soft cursor-pointer"
             >
               Cancel
             </button>
@@ -292,7 +292,7 @@ export function ProfileModal({
               type="button"
               disabled={saving}
               onClick={() => void handleSave()}
-              className="rounded-xl bg-[#FF5200] px-5 py-2 text-[13px] font-bold text-white hover:bg-[#E04300] disabled:opacity-50 cursor-pointer"
+              className="rounded-xl bg-saffron px-5 py-2 text-[13px] font-bold text-white hover:bg-saffron-deep disabled:opacity-50 cursor-pointer"
             >
               {saving ? "Please wait..." : "Save Guards"}
             </button>

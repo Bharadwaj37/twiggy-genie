@@ -228,7 +228,7 @@ export function AuthScreen({
       {/* Colorful brand side */}
       <div className="auth-hero relative hidden w-[46%] flex-col justify-between overflow-hidden p-10 text-white lg:flex">
         <div className="relative z-10 flex items-center gap-2.5">
-          <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-white/20 backdrop-blur-sm">
+          <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-surface/20 backdrop-blur-sm">
             <Flame className="h-5 w-5 fill-white" />
           </div>
           <span className="text-[20px] font-extrabold tracking-tight">
@@ -237,7 +237,7 @@ export function AuthScreen({
         </div>
 
         <div className="relative z-10 max-w-md space-y-5">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-white/20 px-3 py-1 text-[11.5px] font-bold backdrop-blur-sm">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-surface/20 px-3 py-1 text-[11.5px] font-bold backdrop-blur-sm">
             <Sparkles className="h-3.5 w-3.5" /> Freshly cooked · Allergy-safe
           </span>
           <h1 className="text-[40px] font-extrabold leading-[1.1] tracking-tight">
@@ -258,7 +258,7 @@ export function AuthScreen({
             ].map((item) => (
               <div
                 key={item}
-                className="flex items-center gap-2 rounded-2xl bg-white/15 px-3 py-2.5 text-[12px] font-semibold backdrop-blur-sm"
+                className="flex items-center gap-2 rounded-2xl bg-surface/15 px-3 py-2.5 text-[12px] font-semibold backdrop-blur-sm"
               >
                 <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-200" />
                 {item}
@@ -275,12 +275,12 @@ export function AuthScreen({
 
       {/* Auth form side */}
       <div className="auth-form-bg flex flex-1 items-center justify-center p-5 sm:p-8">
-        <div className="w-full max-w-[430px] rounded-3xl border border-[#EDE4D8] bg-white/95 p-6 shadow-[0_20px_60px_rgba(255,82,0,0.10)] sm:p-8">
+        <div className="w-full max-w-[430px] rounded-3xl border border-[#EDE4D8] bg-surface/95 p-6 shadow-[0_20px_60px_rgba(255,82,0,0.10)] sm:p-8">
           <div className="mb-5 flex items-center gap-2.5 lg:hidden">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-[#FF7A2F] to-[#D93800] text-white">
               <Flame className="h-4.5 w-4.5 fill-white" />
             </div>
-            <span className="text-[17px] font-extrabold text-[#141413]">
+            <span className="text-[17px] font-extrabold text-ink">
               Twiggy <span className="text-[#FF5200]">Genie</span>
             </span>
           </div>
@@ -296,8 +296,8 @@ export function AuthScreen({
                 }}
                 className={`flex-1 rounded-xl py-2 text-[13px] font-bold transition-all cursor-pointer ${
                   view === "signin"
-                    ? "bg-white text-[#141413] shadow-sm"
-                    : "text-[#78716C] hover:text-[#141413]"
+                    ? "bg-surface text-ink shadow-sm"
+                    : "text-ink-soft hover:text-ink"
                 }`}
               >
                 Sign in
@@ -311,8 +311,8 @@ export function AuthScreen({
                 }}
                 className={`flex-1 rounded-xl py-2 text-[13px] font-bold transition-all cursor-pointer ${
                   view === "signup"
-                    ? "bg-white text-[#141413] shadow-sm"
-                    : "text-[#78716C] hover:text-[#141413]"
+                    ? "bg-surface text-ink shadow-sm"
+                    : "text-ink-soft hover:text-ink"
                 }`}
               >
                 Create account
@@ -321,7 +321,7 @@ export function AuthScreen({
           )}
 
           <div className="mb-5">
-            <h2 className="text-[22px] font-extrabold tracking-tight text-[#141413]">
+            <h2 className="text-[22px] font-extrabold tracking-tight text-ink">
               {view === "signin"
                 ? "Welcome back"
                 : view === "signup"
@@ -332,7 +332,7 @@ export function AuthScreen({
                 ? "Choose a new password"
                 : "Verifying your email"}
             </h2>
-            <p className="mt-1 text-[12.5px] text-[#78716C]">
+            <p className="mt-1 text-[12.5px] text-ink-soft">
               {view === "signin"
                 ? "Sign in to your saved diet, allergens and orders."
                 : view === "signup"
@@ -361,7 +361,7 @@ export function AuthScreen({
               {devLink && (
                 <a
                   href={devLink}
-                  className="mt-2 inline-block rounded-lg bg-[#FF5200] px-3 py-1.5 text-[11.5px] font-bold text-white hover:bg-[#E04300]"
+                  className="mt-2 inline-block rounded-lg bg-saffron px-3 py-1.5 text-[11.5px] font-bold text-white hover:bg-saffron-deep"
                 >
                   {view === "forgot" ? "Open reset link" : "Verify my email"}
                 </a>
@@ -383,7 +383,7 @@ export function AuthScreen({
             <>
               <a
                 href="/api/auth/google"
-                className="flex w-full items-center justify-center gap-2.5 rounded-xl border border-[#DDD7CD] bg-white px-4 py-2.5 text-[13px] font-bold text-[#141413] shadow-xs transition-colors hover:bg-[#FAF8F5]"
+                className="flex w-full items-center justify-center gap-2.5 rounded-xl border border-[#DDD7CD] bg-surface px-4 py-2.5 text-[13px] font-bold text-ink shadow-xs transition-colors hover:bg-surface-2"
               >
                 <GoogleMark />
                 Continue with Google
@@ -402,7 +402,7 @@ export function AuthScreen({
             <form onSubmit={submit} noValidate className="space-y-3.5">
               {view === "signup" && (
                 <div>
-                  <label className="text-[11px] font-bold uppercase tracking-wide text-[#78716C]">
+                  <label className="text-[11px] font-bold uppercase tracking-wide text-ink-soft">
                     Full name
                   </label>
                   <input
@@ -411,14 +411,14 @@ export function AuthScreen({
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     placeholder="e.g. Priya Nair"
-                    className="mt-1 w-full rounded-xl border border-[#E7E2D9] px-3 py-2.5 text-[13px] font-semibold outline-none focus:border-[#FF5200]"
+                    className="mt-1 w-full rounded-xl border border-line px-3 py-2.5 text-[13px] font-semibold outline-none focus:border-[#FF5200]"
                   />
                 </div>
               )}
 
               {view !== "reset" && (
                 <div>
-                  <label className="text-[11px] font-bold uppercase tracking-wide text-[#78716C]">
+                  <label className="text-[11px] font-bold uppercase tracking-wide text-ink-soft">
                     Email address
                   </label>
                   <div className="relative mt-1">
@@ -430,7 +430,7 @@ export function AuthScreen({
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       placeholder="you@example.com"
-                      className="w-full rounded-xl border border-[#E7E2D9] py-2.5 pl-9 pr-3 text-[13px] font-semibold outline-none focus:border-[#FF5200]"
+                      className="w-full rounded-xl border border-line py-2.5 pl-9 pr-3 text-[13px] font-semibold outline-none focus:border-[#FF5200]"
                     />
                   </div>
                 </div>
@@ -438,7 +438,7 @@ export function AuthScreen({
 
               {view !== "forgot" && (
                 <div>
-                  <label className="text-[11px] font-bold uppercase tracking-wide text-[#78716C]">
+                  <label className="text-[11px] font-bold uppercase tracking-wide text-ink-soft">
                     Password
                   </label>
                   <div className="relative mt-1">
@@ -453,7 +453,7 @@ export function AuthScreen({
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       placeholder={view === "signin" ? "Your password" : "At least 8 characters"}
-                      className="w-full rounded-xl border border-[#E7E2D9] py-2.5 pl-9 pr-3 text-[13px] font-semibold outline-none focus:border-[#FF5200]"
+                      className="w-full rounded-xl border border-line py-2.5 pl-9 pr-3 text-[13px] font-semibold outline-none focus:border-[#FF5200]"
                     />
                   </div>
                   {view === "signin" && (
@@ -475,7 +475,7 @@ export function AuthScreen({
               {view === "signup" && (
                 <>
                   <div>
-                    <label className="text-[11px] font-bold uppercase tracking-wide text-[#78716C]">
+                    <label className="text-[11px] font-bold uppercase tracking-wide text-ink-soft">
                       Dietary preference
                     </label>
                     <div className="mt-1.5 grid grid-cols-2 gap-1.5">
@@ -487,20 +487,20 @@ export function AuthScreen({
                           className={`rounded-xl border px-2.5 py-2 text-left cursor-pointer ${
                             diet === d.value
                               ? "border-[#0D8A52] bg-emerald-50"
-                              : "border-[#E7E2D9] bg-white hover:border-emerald-300"
+                              : "border-line bg-surface hover:border-emerald-300"
                           }`}
                         >
-                          <span className="block text-[12px] font-bold text-[#141413]">
+                          <span className="block text-[12px] font-bold text-ink">
                             {d.label}
                           </span>
-                          <span className="block text-[10px] text-[#78716C]">{d.desc}</span>
+                          <span className="block text-[10px] text-ink-soft">{d.desc}</span>
                         </button>
                       ))}
                     </div>
                   </div>
 
                   <div>
-                    <label className="flex items-center gap-1 text-[11px] font-bold uppercase tracking-wide text-[#78716C]">
+                    <label className="flex items-center gap-1 text-[11px] font-bold uppercase tracking-wide text-ink-soft">
                       <ShieldCheck className="h-3.5 w-3.5 text-[#0D8A52]" /> Allergens to block
                     </label>
                     <div className="mt-1.5 flex flex-wrap gap-1.5">
@@ -514,7 +514,7 @@ export function AuthScreen({
                             className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold capitalize cursor-pointer ${
                               active
                                 ? "border-red-500 bg-red-50 text-red-700"
-                                : "border-[#E7E2D9] bg-white text-[#57534E]"
+                                : "border-line bg-surface text-[#57534E]"
                             }`}
                           >
                             {active ? `No ${a.replace("_", " ")}` : a.replace("_", " ")}
@@ -526,13 +526,13 @@ export function AuthScreen({
 
                   <div className="grid grid-cols-2 gap-2.5">
                     <div>
-                      <label className="text-[11px] font-bold uppercase tracking-wide text-[#78716C]">
+                      <label className="text-[11px] font-bold uppercase tracking-wide text-ink-soft">
                         City
                       </label>
                       <select
                         value={city}
                         onChange={(e) => setCity(e.target.value as City)}
-                        className="mt-1 w-full rounded-xl border border-[#E7E2D9] bg-white px-2.5 py-2.5 text-[13px] font-semibold outline-none"
+                        className="mt-1 w-full rounded-xl border border-line bg-surface px-2.5 py-2.5 text-[13px] font-semibold outline-none"
                       >
                         {CITIES.map((c) => (
                           <option key={c} value={c}>
@@ -542,7 +542,7 @@ export function AuthScreen({
                       </select>
                     </div>
                     <div>
-                      <label className="text-[11px] font-bold uppercase tracking-wide text-[#78716C]">
+                      <label className="text-[11px] font-bold uppercase tracking-wide text-ink-soft">
                         Budget (₹, optional)
                       </label>
                       <input
@@ -550,7 +550,7 @@ export function AuthScreen({
                         value={budget}
                         onChange={(e) => setBudget(e.target.value)}
                         placeholder="e.g. 350"
-                        className="mt-1 w-full rounded-xl border border-[#E7E2D9] px-2.5 py-2.5 text-[13px] font-semibold outline-none focus:border-[#FF5200]"
+                        className="mt-1 w-full rounded-xl border border-line px-2.5 py-2.5 text-[13px] font-semibold outline-none focus:border-[#FF5200]"
                       />
                     </div>
                   </div>
@@ -581,7 +581,7 @@ export function AuthScreen({
                     setError(null);
                     setNotice(null);
                   }}
-                  className="flex w-full items-center justify-center gap-1.5 py-1 text-[12px] font-semibold text-[#78716C] hover:text-[#141413] cursor-pointer"
+                  className="flex w-full items-center justify-center gap-1.5 py-1 text-[12px] font-semibold text-ink-soft hover:text-ink cursor-pointer"
                 >
                   <ArrowLeft className="h-3.5 w-3.5" /> Back to sign in
                 </button>
@@ -590,7 +590,7 @@ export function AuthScreen({
           )}
 
           {view === "verify" && (
-            <p className="text-[13px] text-[#78716C]">
+            <p className="text-[13px] text-ink-soft">
               {busy ? "One moment…" : "You can sign in now."}
             </p>
           )}
@@ -599,7 +599,7 @@ export function AuthScreen({
             <button
               type="button"
               onClick={onCancel}
-              className="mt-3 w-full rounded-xl border border-[#E7E2D9] bg-[#FAF8F5] py-2.5 text-[12.5px] font-bold text-[#57534E] hover:bg-[#F5F2EC] cursor-pointer"
+              className="mt-3 w-full rounded-xl border border-line bg-surface-2 py-2.5 text-[12.5px] font-bold text-[#57534E] hover:bg-[#F5F2EC] cursor-pointer"
             >
               Continue as guest (nothing is saved)
             </button>

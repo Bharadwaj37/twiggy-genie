@@ -1,17 +1,44 @@
-import { Flame, ShieldCheck, Sparkles, UtensilsCrossed } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
+import {
+  ArrowRight,
+  Clock,
+  Flame,
+  Leaf,
+  MapPin,
+  Minus,
+  Plus,
+  Search,
+  ShieldCheck,
+  Sparkles,
+  Star,
+  UtensilsCrossed,
+  Users,
+  Wallet,
+  X,
+} from "lucide-react";
 import type { Dish, UserProfile } from "../types";
+import { HERO_IMAGE, cuisineImage, dishImage, dishTags } from "../lib/foodImages";
 import { DeliveryChargesInfo } from "./DeliveryChargesInfo";
 import { DishCard } from "./DishCard";
+import { FoodImage } from "./FoodImage";
 
-const CUISINE_CHIPS = [
-  { name: "Biryani", emoji: "🍛", style: "from-amber-500/25 to-rose-500/25 border-amber-400/40" },
-  { name: "South Indian", emoji: "🥞", style: "from-emerald-500/25 to-teal-500/25 border-emerald-400/40" },
-  { name: "North Indian", emoji: "🍲", style: "from-orange-500/25 to-amber-500/25 border-orange-400/40" },
-  { name: "Chinese", emoji: "🥡", style: "from-rose-500/25 to-orange-500/25 border-rose-400/40" },
-  { name: "Street Food", emoji: "🥟", style: "from-yellow-400/25 to-orange-500/25 border-yellow-400/40" },
-  { name: "Healthy", emoji: "🥗", style: "from-lime-500/25 to-emerald-500/25 border-lime-400/40" },
-  { name: "Desserts", emoji: "🍮", style: "from-pink-500/25 to-rose-500/25 border-pink-400/40" },
-  { name: "Seafood", emoji: "🍤", style: "from-sky-500/25 to-cyan-500/25 border-sky-400/40" },
+const CUISINES = [
+  "Biryani",
+  "South Indian",
+  "North Indian",
+  "Chinese",
+  "Street Food",
+  "Healthy",
+  "Desserts",
+  "Seafood",
+];
+
+const QUICK_FILTERS = [
+  { label: "Pure Veg", prompt: "show me vegetarian dishes", icon: Leaf },
+  { label: "Under ₹300", prompt: "show me dishes under ₹300", icon: Wallet },
+  { label: "In 30 min", prompt: "show me dishes that arrive in 30 minutes", icon: Flame },
+  { label: "Jain", prompt: "show me jain food", icon: ShieldCheck },
 ];
 
 export function PortalHero({
@@ -23,13 +50,14 @@ export function PortalHero({
   onAddDish,
   addingDishId,
   starterPrompts,
+  onUpdateQty,
 }: {
   profile: UserProfile | null;
   signedIn: boolean;
   featuredDishes: Dish[];
   cartQtyByDish?: Record<string, number>;
   onSelectPrompt: (text: string) => void;
-  onAddDish: (dish: Dish) => void;
+  onAddDish: (dish: Dish, quantity?: number) => void;
   addingDishId: string | null;
   starterPrompts: Array<{
     label: string;
@@ -37,98 +65,231 @@ export function PortalHero({
     tone: string;
     text: string;
   }>;
+  onUpdateQty?: (dishId: string, qty: number) => void;
 }) {
+  const [search, setSearch] = useState("");
+  const [detailDish, setDetailDish] = useState<Dish | null>(null);
+  const [detailQty, setDetailQty] = useState(1);
+  const city = profile?.city ?? "Bengaluru";
+  const heroDishes = useMemo(() => featuredDishes.slice(0, 3), [featuredDishes]);
+
+  useEffect(() => {
+    if (!detailDish) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setDetailDish(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [detailDish]);
+
+  const submitSearch = () => {
+    const text = search.trim();
+    if (!text) return;
+    onSelectPrompt(text);
+    setSearch("");
+  };
+
   return (
-    <div className="py-3 sm:py-5 space-y-6 animate-pop">
-      {/* 3D Culinary Portal Banner */}
-      <div className="portal-3d-stage relative overflow-hidden rounded-3xl border border-[#4D2412] bg-gradient-to-br from-[#23120B] via-[#4A1C0B] to-[#8C2B07] p-6 sm:p-8 text-white shadow-[0_24px_60px_rgba(140,43,7,0.28)]">
-        {/* Warm sunlit culinary glow orbs */}
-        <div className="pointer-events-none absolute -right-12 -top-12 h-56 w-56 rounded-full bg-[#FF7A2F]/35 blur-3xl" />
-        <div className="pointer-events-none absolute -left-12 -bottom-12 h-52 w-52 rounded-full bg-amber-400/25 blur-3xl" />
-        <div className="pointer-events-none absolute right-1/3 bottom-0 h-32 w-48 rounded-full bg-rose-500/20 blur-3xl" />
+    <div className="animate-pop space-y-8 pb-6">
+      {/* ---------------------------------------------------------------- Hero */}
+      <section className="relative overflow-hidden rounded-[32px] border border-line shadow-[0_30px_70px_-30px_rgba(28,22,16,0.5)]">
+        <FoodImage
+          src={HERO_IMAGE}
+          alt="A warm spread of freshly cooked Indian food"
+          priority
+          className="absolute inset-0 w-full"
+          imgClassName="scale-105"
+        />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#160d08]/92 via-[#160d08]/48 to-[#160d08]/10" />
+        <div className="absolute inset-0 bg-[radial-gradient(120%_90%_at_0%_0%,rgba(255,90,31,0.32),transparent_55%)]" />
 
-        <div className="relative flex flex-col items-center text-center sm:items-start sm:text-left gap-4">
+        <div className="relative flex min-h-[340px] flex-col justify-end gap-5 p-5 sm:min-h-[380px] sm:p-8">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="glass-dark inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11.5px] font-bold text-white">
+              <MapPin className="h-3.5 w-3.5 text-saffron" />
+              Delivering to {city}
+            </span>
+            <span className="glass-dark inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11.5px] font-semibold text-white/85">
+              <Flame className="h-3.5 w-3.5 text-turmeric" />
+              120 kitchens · 3,000 dishes
+            </span>
+          </div>
+
           <div className="max-w-2xl">
-            <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3.5 py-1 text-[11.5px] font-semibold text-amber-200 backdrop-blur-md">
-              <Flame className="h-3.5 w-3.5 text-[#FF6A1A]" />
-              <span>Freshly Cooked · Allergy-Safe</span>
-            </div>
-
-            <h1 className="mt-4 text-[30px] sm:text-[38px] font-extrabold tracking-tight leading-[1.1]">
+            <p className="text-[10.5px] font-extrabold uppercase tracking-[0.28em] text-turmeric">
+              Warm food, honest prices
+            </p>
+            <h1 className="mt-2 font-display text-[34px] font-semibold leading-[1.03] text-white sm:text-[46px]">
               What are you craving
               {signedIn && profile ? (
                 <>
                   ,{" "}
-                  <span className="bg-gradient-to-r from-[#FF9A4D] via-[#FF5200] to-amber-300 bg-clip-text text-transparent">
-                    {profile.name}
-                  </span>
+                  <span className="italic text-[#FFD9A8]">{profile.name}</span>
                 </>
-              ) : (
-                ""
-              )}
+              ) : null}
               ?
             </h1>
-
-            <p className="mt-2.5 text-[14.5px] leading-relaxed text-stone-300">
-              Explore <strong className="text-white">120 kitchens &amp; 3,000 dishes</strong>{" "}
-              across 6 cities. Genie filters every dish for your diet and allergens,
-              computes live kitchen-to-door ETAs, and confirms before ordering.
+            <p className="mt-2.5 max-w-xl text-[13px] leading-relaxed text-white/75 sm:text-[14px]">
+              Every dish is filtered for your diet and allergens, with live
+              kitchen-to-door ETAs. Browse, ask Genie, or build a cart from any
+              number of kitchens.
             </p>
+          </div>
 
-            {/* Active safety pills (shown for signed-in accounts) */}
-            {signedIn && profile && (
-              <div className="mt-4 flex flex-wrap items-center justify-center sm:justify-start gap-2">
-                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/35 bg-emerald-500/15 px-3 py-1 text-[11.5px] font-bold text-emerald-200">
-                  <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
-                  {profile.diet.toUpperCase()}
-                </span>
-                {profile.allergens.map((a) => (
-                  <span
-                    key={a}
-                    className="inline-flex items-center gap-1 rounded-full border border-rose-400/35 bg-rose-500/15 px-3 py-1 text-[11.5px] font-bold text-rose-200"
-                  >
-                    No {a.replace("_", " ")}
-                  </span>
-                ))}
-                <span className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-[11.5px] font-semibold text-stone-200">
-                  {profile.city}
-                </span>
-                {profile.budget && (
-                  <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/30 bg-amber-500/15 px-3 py-1 text-[11.5px] font-semibold text-amber-200">
-                    Budget ₹{profile.budget}
-                  </span>
-                )}
-              </div>
-            )}
+          {/* Search */}
+          <div className="flex items-center gap-2 rounded-2xl border border-white/20 bg-white/10 p-1.5 backdrop-blur-xl sm:max-w-xl">
+            <span className="pl-2 text-white/60">
+              <Search className="h-4 w-4" />
+            </span>
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  submitSearch();
+                }
+              }}
+              placeholder="Search biryani, dosa, paneer… or a craving"
+              aria-label="Search dishes or ask Genie"
+              className="min-w-0 flex-1 bg-transparent py-1.5 text-[13.5px] font-medium text-white placeholder:text-white/55 outline-none"
+            />
+            <button
+              type="button"
+              onClick={submitSearch}
+              disabled={!search.trim()}
+              aria-label="Search"
+              className="press flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-saffron text-white shadow-sm disabled:opacity-40 cursor-pointer"
+            >
+              <ArrowRight className="h-4 w-4" />
+            </button>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            {QUICK_FILTERS.map(({ label, prompt, icon: Icon }) => (
+              <button
+                key={label}
+                type="button"
+                onClick={() => onSelectPrompt(prompt)}
+                className="press glass-dark inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11.5px] font-semibold text-white/90 transition-colors hover:text-white cursor-pointer"
+              >
+                <Icon className="h-3 w-3 text-turmeric" />
+                {label}
+              </button>
+            ))}
           </div>
         </div>
+      </section>
 
-        {/* Cuisine quick-explorer bar */}
-        <div className="relative mt-6 flex items-center gap-2 overflow-x-auto pb-1">
-          {CUISINE_CHIPS.map((c) => (
+      {/* ------------------------------------------------------- Cuisine chips */}
+      <section>
+        <div className="mb-3 flex items-end justify-between gap-3">
+          <h2 className="font-display text-[22px] font-semibold text-ink">
+            Browse by kitchen
+          </h2>
+          <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-faint">
+            Tap to explore
+          </span>
+        </div>
+        <div className="no-scrollbar -mx-1 flex snap-x gap-3 overflow-x-auto px-1 pb-1">
+          {CUISINES.map((cuisine) => (
             <button
-              key={c.name}
+              key={cuisine}
               type="button"
-              onClick={() => onSelectPrompt(`show me ${c.name} dishes`)}
-              className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border bg-gradient-to-r ${c.style} px-3.5 py-1.5 text-[12px] font-bold text-white backdrop-blur-sm transition-all hover:-translate-y-0.5 hover:brightness-125 cursor-pointer`}
+              onClick={() => onSelectPrompt(`show me ${cuisine} dishes`)}
+              className="press group flex w-[82px] shrink-0 snap-start flex-col items-center gap-2 cursor-pointer"
             >
-              <span className="text-[14px]">{c.emoji}</span>
-              <span>{c.name}</span>
+              <span className="relative">
+                <FoodImage
+                  src={cuisineImage(cuisine, cuisine, 240)}
+                  alt={cuisine}
+                  emoji="🍛"
+                  className="h-[66px] w-[66px] rounded-full border-[3px] border-surface shadow-[0_8px_20px_-8px_rgba(28,22,16,0.4)]"
+                  imgClassName="transition-transform duration-500 group-hover:scale-110"
+                />
+                <span className="absolute inset-0 rounded-full ring-1 ring-inset ring-black/5" />
+              </span>
+              <span className="w-full truncate text-center text-[10.5px] font-bold leading-tight text-ink-soft group-hover:text-ink">
+                {cuisine}
+              </span>
             </button>
           ))}
         </div>
-      </div>
+      </section>
 
-      <DeliveryChargesInfo className="shadow-xs" />
+      {/* -------------------------------------------------- Craving carousel */}
+      {heroDishes.length > 0 && (
+        <section>
+          <div className="mb-3 flex items-end justify-between gap-3">
+            <div>
+              <h2 className="font-display text-[22px] font-semibold text-ink">
+                Craving right now
+              </h2>
+              <p className="text-[11.5px] text-ink-soft">
+                Editorial picks from open kitchens near you
+              </p>
+            </div>
+            <span className="hidden items-center gap-1 rounded-full bg-basil/10 px-2.5 py-1 text-[10.5px] font-bold text-basil sm:inline-flex">
+              <Sparkles className="h-3 w-3" />
+              Safe for {profile?.diet.toUpperCase() ?? "VEG"}
+            </span>
+          </div>
+          <div className="no-scrollbar -mx-1 flex snap-x gap-3 overflow-x-auto px-1 pb-1">
+            {heroDishes.map((dish) => (
+              <button
+                key={dish.id}
+                type="button"
+                onClick={() => {
+                  setDetailDish(dish);
+                  setDetailQty(1);
+                }}
+                className="group relative w-[230px] shrink-0 snap-start overflow-hidden rounded-[22px] border border-line bg-surface text-left shadow-card transition-all hover:-translate-y-1 hover:border-saffron/40 cursor-pointer sm:w-[260px]"
+              >
+                <FoodImage
+                  src={dishImage(dish, 600)}
+                  alt={dish.name}
+                  emoji="🍛"
+                  className="h-[132px] w-full"
+                  imgClassName="transition-transform duration-700 group-hover:scale-105"
+                >
+                  <span className="absolute left-2.5 top-2.5 rounded-full bg-black/45 px-2 py-0.5 text-[9.5px] font-bold uppercase tracking-wide text-white backdrop-blur">
+                    {dish.restaurant_cuisine}
+                  </span>
+                </FoodImage>
+                <div className="p-3">
+                  <h3 className="truncate font-display text-[16px] font-semibold text-ink">
+                    {dish.name}
+                  </h3>
+                  <p className="truncate text-[10.5px] text-ink-soft">
+                    {dish.restaurant_name}
+                  </p>
+                  <div className="mt-2 flex items-center justify-between">
+                    <span className="text-[13px] font-extrabold text-ink price">
+                      ₹{dish.price}
+                    </span>
+                    <span className="inline-flex items-center gap-1 text-[10.5px] font-bold text-basil">
+                      {dish.rating.toFixed(1)} ★ · {dish.prep_minutes}m
+                    </span>
+                  </div>
+                </div>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
 
-      {/* Starter prompt cards with 3D lift */}
-      <div>
-        <div className="mb-2.5 flex items-center justify-between">
-          <h2 className="flex items-center gap-1.5 text-[13px] font-extrabold uppercase tracking-wider text-[#57534E]">
-            <Sparkles className="h-3.5 w-3.5 text-[#FF5200]" />
-            Quick Cravings
+      <DeliveryChargesInfo className="shadow-card" />
+
+      {/* ------------------------------------------------------ Quick prompts */}
+      <section>
+        <div className="mb-3 flex items-end justify-between gap-3">
+          <h2 className="flex items-center gap-2 font-display text-[22px] font-semibold text-ink">
+            <Sparkles className="h-4 w-4 text-saffron" />
+            Quick cravings
           </h2>
-          <span className="text-[11.5px] text-[#8B7F72]">Click any to ask Genie</span>
+          <span className="text-[11px] font-semibold text-ink-faint">
+            Click any to ask Genie
+          </span>
         </div>
         <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
           {starterPrompts.map((p) => (
@@ -136,38 +297,44 @@ export function PortalHero({
               key={p.label}
               type="button"
               onClick={() => onSelectPrompt(p.text)}
-              className="card-3d group flex flex-col items-start rounded-2xl border border-[#E7E2D9] bg-white p-3.5 text-left transition-all hover:border-[#FF5200]/55 cursor-pointer"
+              className="press group flex flex-col items-start rounded-[20px] border border-line bg-surface/80 p-3.5 text-left shadow-[0_1px_0_rgba(255,255,255,0.4)_inset] transition-all hover:-translate-y-0.5 hover:border-saffron/40 hover:shadow-card cursor-pointer"
             >
               <span
-                className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${p.tone}`}
+                className={`rounded-full px-2 py-0.5 text-[9.5px] font-extrabold uppercase tracking-wide ${p.tone}`}
               >
                 {p.badge}
               </span>
-              <span className="mt-2 text-[13.5px] font-bold text-[#141413] group-hover:text-[#FF5200] transition-colors">
+              <span className="mt-2 font-display text-[15px] font-semibold text-ink transition-colors group-hover:text-saffron">
                 {p.label}
               </span>
-              <span className="mt-0.5 line-clamp-2 text-[11.5px] text-[#78716C]">
+              <span className="mt-0.5 line-clamp-2 text-[11px] leading-relaxed text-ink-soft">
                 “{p.text}”
               </span>
             </button>
           ))}
         </div>
-      </div>
+      </section>
 
-      {/* Featured Safe Dishes in User's City right on Main Portal */}
+      {/* -------------------------------------------------------- Bento feed */}
       {featuredDishes.length > 0 && (
-        <div>
-          <div className="mb-2.5 flex items-center justify-between">
-            <h2 className="flex items-center gap-1.5 text-[13px] font-extrabold uppercase tracking-wider text-[#57534E]">
-              <UtensilsCrossed className="h-3.5 w-3.5 text-[#FF5200]" />
-              Top Rated Safe Picks in {profile?.city ?? "Bengaluru"}
-            </h2>
-            <span className="text-[11.5px] text-[#0D8A52] font-semibold">
-              Filtered for {profile?.diet.toUpperCase() ?? "VEG"}
+        <section>
+          <div className="mb-3 flex items-end justify-between gap-3">
+            <div>
+              <h2 className="flex items-center gap-2 font-display text-[22px] font-semibold text-ink">
+                <UtensilsCrossed className="h-4 w-4 text-saffron" />
+                Top safe picks
+              </h2>
+              <p className="text-[11.5px] text-ink-soft">
+                Highest-rated dishes in {city}, filtered for your profile
+              </p>
+            </div>
+            <span className="hidden rounded-full border border-line bg-surface px-2.5 py-1 text-[10.5px] font-bold text-basil sm:inline-flex">
+              {profile?.diet.toUpperCase() ?? "VEG"} safe
             </span>
           </div>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {featuredDishes.slice(0, 3).map((d, idx) => (
+
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {featuredDishes.slice(0, 2).map((d, idx) => (
               <DishCard
                 key={d.id}
                 dish={d}
@@ -175,11 +342,199 @@ export function PortalHero({
                 inCartQty={cartQtyByDish?.[d.id] ?? 0}
                 onAdd={onAddDish}
                 adding={addingDishId === d.id}
+                onUpdateQty={onUpdateQty}
+              />
+            ))}
+
+            {/* Editorial tile keeps the feed from feeling like a plain grid */}
+            {featuredDishes[2] && (
+              <div className="relative hidden overflow-hidden rounded-[24px] border border-line shadow-card xl:block">
+                <FoodImage
+                  src={HERO_IMAGE}
+                  alt="Warm editorial food moment"
+                  className="absolute inset-0 h-full w-full"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-[#160d08]/95 via-[#160d08]/45 to-transparent" />
+                <div className="relative flex h-full min-h-[300px] flex-col justify-end p-5 text-white">
+                  <p className="text-[10px] font-extrabold uppercase tracking-[0.24em] text-turmeric">
+                    The Twiggy standard
+                  </p>
+                  <h3 className="mt-1.5 font-display text-[24px] font-semibold leading-tight">
+                    Slow-cooked flavour.
+                    <br />
+                    Fast, careful delivery.
+                  </h3>
+                  <p className="mt-2 text-[11.5px] leading-relaxed text-white/70">
+                    Diet and allergen checks on every dish, per-restaurant
+                    delivery pricing, and a human confirmation before any order.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => onSelectPrompt("what makes Twiggy different?")}
+                    className="press mt-4 inline-flex w-fit items-center gap-1.5 rounded-full bg-white px-3.5 py-1.5 text-[11.5px] font-extrabold text-[#1b1713] cursor-pointer"
+                  >
+                    Ask Genie <ArrowRight className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {featuredDishes.slice(2).map((d, idx) => (
+              <DishCard
+                key={d.id}
+                dish={d}
+                index={idx + 2}
+                inCartQty={cartQtyByDish?.[d.id] ?? 0}
+                onAdd={onAddDish}
+                adding={addingDishId === d.id}
+                onUpdateQty={onUpdateQty}
               />
             ))}
           </div>
-        </div>
+        </section>
       )}
+
+      {/* ------------------------------------------ Dish quick-view bottom sheet */}
+      {detailDish &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-50 flex items-end justify-center bg-[#160d08]/55 backdrop-blur-sm sm:items-center sm:p-4"
+            onClick={() => setDetailDish(null)}
+          >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={`${detailDish.name} details`}
+            className="animate-sheet w-full max-w-lg overflow-hidden rounded-t-[28px] border border-line bg-surface shadow-2xl sm:rounded-[28px]"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="mx-auto mt-2.5 h-1.5 w-10 rounded-full bg-line-strong sm:hidden" />
+            <div className="relative p-4 pb-0">
+              <FoodImage
+                src={dishImage(detailDish, 900)}
+                alt={detailDish.name}
+                emoji="🍲"
+                priority
+                className="h-[190px] w-full rounded-[20px]"
+                imgClassName="transition-transform duration-700"
+              />
+              <button
+                type="button"
+                onClick={() => setDetailDish(null)}
+                aria-label="Close dish details"
+                className="glass press absolute right-6 top-6 flex h-8 w-8 items-center justify-center rounded-full text-ink shadow-sm cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+              <span className="absolute bottom-3 left-6 rounded-full bg-black/45 px-2.5 py-1 text-[9.5px] font-bold uppercase tracking-wide text-white backdrop-blur">
+                {detailDish.restaurant_cuisine}
+              </span>
+            </div>
+
+            <div className="space-y-3 p-5">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="truncate text-[10px] font-bold uppercase tracking-[0.16em] text-ink-faint">
+                    {detailDish.restaurant_name}
+                  </p>
+                  <h3 className="mt-0.5 font-display text-[23px] font-semibold leading-tight text-ink">
+                    {detailDish.name}
+                  </h3>
+                </div>
+                <span className="shrink-0 font-display text-[24px] font-semibold text-ink tnum">
+                  ₹{detailDish.price}
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-semibold text-ink-soft">
+                <span className="inline-flex items-center gap-1">
+                  <Star className="h-3 w-3 fill-turmeric text-turmeric" />
+                  {detailDish.rating.toFixed(1)}
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <Clock className="h-3 w-3 text-basil" />
+                  {detailDish.eta_minutes ?? detailDish.prep_minutes} mins
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <Flame className="h-3 w-3 text-saffron" />
+                  Spice {detailDish.spice_level}/5
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <Users className="h-3 w-3" />
+                  Serves 1–2
+                </span>
+              </div>
+
+              <div className="flex flex-wrap gap-1">
+                {dishTags(detailDish).map((tag) => (
+                  <span
+                    key={tag}
+                    className="rounded-full border border-line bg-surface-2 px-2 py-0.5 text-[9.5px] font-bold uppercase tracking-wide text-ink-soft"
+                  >
+                    {tag}
+                  </span>
+                ))}
+              </div>
+
+              <div className="rounded-[16px] border border-line bg-surface-2/60 p-3 text-[11.5px] text-ink-soft">
+                <p className="font-bold text-ink">Customisation</p>
+                <div className="mt-2 flex items-center justify-between gap-2">
+                  <span>Spice level</span>
+                  <b className="text-ink">{detailDish.spice_level}/5 · set by kitchen</b>
+                </div>
+                <div className="mt-1 flex items-center justify-between gap-2">
+                  <span>Portion</span>
+                  <b className="text-ink">Serves 1–2</b>
+                </div>
+                <p className="mt-2 text-[10px] leading-relaxed text-ink-faint">
+                  Add-ons and portion options aren&apos;t offered by this kitchen
+                  yet, so nothing here changes the price.
+                </p>
+              </div>
+
+              <div className="flex items-center justify-between gap-3 border-t border-line pt-3">
+                <div className="flex items-center gap-1 rounded-full border border-line bg-surface px-1.5 py-1">
+                  <button
+                    type="button"
+                    aria-label="Decrease quantity"
+                    disabled={detailQty <= 1}
+                    onClick={() => setDetailQty((q) => Math.max(1, q - 1))}
+                    className="press flex h-7 w-7 items-center justify-center rounded-full text-ink-soft hover:bg-surface-2 disabled:opacity-30 cursor-pointer"
+                  >
+                    <Minus className="h-3.5 w-3.5" />
+                  </button>
+                  <span className="min-w-[18px] text-center text-[13px] font-extrabold text-ink tnum">
+                    {detailQty}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label="Increase quantity"
+                    onClick={() => setDetailQty((q) => q + 1)}
+                    className="press flex h-7 w-7 items-center justify-center rounded-full text-ink-soft hover:bg-surface-2 cursor-pointer"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  disabled={addingDishId === detailDish.id || !detailDish.restaurant_is_open}
+                  onClick={() => {
+                    onAddDish(detailDish, detailQty);
+                    setDetailDish(null);
+                  }}
+                  className="press flex flex-1 items-center justify-between gap-2 rounded-full bg-saffron px-4 py-3 text-[12.5px] font-extrabold text-white shadow-[0_12px_26px_-12px_rgba(255,90,31,0.95)] transition-colors hover:bg-saffron-deep disabled:opacity-40 cursor-pointer"
+                >
+                  <span>
+                    {addingDishId === detailDish.id ? "Adding…" : `Add ${detailQty}`}
+                  </span>
+                  <span className="tnum">₹{detailDish.price * detailQty}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>,
+          document.body
+        )}
     </div>
   );
 }

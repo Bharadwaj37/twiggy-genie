@@ -10,6 +10,8 @@ import {
   X,
 } from "lucide-react";
 import type { ConfirmationQuote } from "../types";
+import { dishImage } from "../lib/foodImages";
+import { FoodImage } from "./FoodImage";
 
 export function ConfirmationCard({
   quote,
@@ -38,16 +40,17 @@ export function ConfirmationCard({
 
   if (status === "confirmed") {
     return (
-      <div className="mt-3 flex items-center gap-2.5 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-[13.5px] font-semibold text-emerald-800">
-        <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" />
-        Order confirmed and sent to {quote.restaurant_name}! Track live progress in the Order Tracker.
+      <div className="mt-3 flex items-center gap-2.5 rounded-[20px] border border-basil/25 bg-basil/10 px-4 py-3 text-[13px] font-semibold text-basil">
+        <CheckCircle2 className="h-5 w-5 shrink-0" />
+        Order confirmed and sent to {quote.restaurant_name}! Track live progress in
+        the Order Tracker.
       </div>
     );
   }
 
   if (status === "cancelled") {
     return (
-      <div className="mt-3 flex items-center gap-2 rounded-2xl border border-stone-200 bg-stone-100 px-4 py-2.5 text-[13px] text-stone-600">
+      <div className="mt-3 flex items-center gap-2 rounded-[20px] border border-line bg-surface-2 px-4 py-2.5 text-[12.5px] text-ink-soft">
         <X className="h-4 w-4" />
         Confirmation cancelled — no order was placed.
       </div>
@@ -59,43 +62,58 @@ export function ConfirmationCard({
     (!isInterstate || interstateChecked);
 
   return (
-    <div className="mt-3 overflow-hidden rounded-2xl border border-[#E7E2D9] bg-white shadow-[0_8px_28px_rgba(20,20,19,0.06)]">
-      <div className="flex items-center justify-between gap-2 bg-[#141413] px-4 py-3 text-white">
-        <div className="flex items-center gap-2">
-          <Lock className="h-4 w-4 text-[#FF5200]" />
-          <span className="text-[13.5px] font-bold">
+    <div className="mt-3 overflow-hidden rounded-[24px] border border-line bg-surface shadow-card">
+      <div className="flex items-center justify-between gap-2 bg-ink px-4 py-3 text-canvas">
+        <div className="flex min-w-0 items-center gap-2">
+          <Lock className="h-4 w-4 shrink-0 text-saffron" />
+          <span className="truncate font-display text-[15px] font-semibold">
             Confirm Order ·{" "}
-            {multiRestaurant ? `${quote.restaurant_ids!.length} restaurants` : quote.restaurant_name}
+            {multiRestaurant
+              ? `${quote.restaurant_ids!.length} restaurants`
+              : quote.restaurant_name}
           </span>
         </div>
-        <span className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2.5 py-0.5 text-[11px] font-medium">
-          <Clock className="h-3 w-3 text-[#FF5200]" />
+        <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white/10 px-2.5 py-0.5 text-[10.5px] font-medium">
+          <Clock className="h-3 w-3 text-saffron" />
           {quote.eta_minutes} min ETA
         </span>
       </div>
 
-      <div className="p-4 space-y-3">
+      <div className="space-y-3 p-4">
         {/* Items */}
-        <div className="divide-y divide-[#F0ECE6] rounded-xl border border-[#F0ECE6] bg-[#FAF8F5] px-3 py-1">
+        <div className="divide-y divide-line rounded-[18px] border border-line bg-surface-2/50 px-3">
           {quote.items.map((item) => (
             <div
               key={item.dish_id}
-              className="flex items-center justify-between gap-3 py-2 text-[13px]"
+              className="flex items-center gap-2.5 py-2.5 text-[12.5px]"
             >
-              <div className="min-w-0">
-                <span className="font-semibold text-[#141413]">
+              <FoodImage
+                src={dishImage(
+                  {
+                    id: item.dish_id,
+                    name: item.name,
+                    restaurant_cuisine: "North Indian",
+                  },
+                  200
+                )}
+                alt={item.name}
+                emoji="🍲"
+                className="h-10 w-10 shrink-0 rounded-[11px]"
+              />
+              <div className="min-w-0 flex-1">
+                <span className="font-bold text-ink">
                   {item.quantity}× {item.name}
                 </span>
-                <span className="ml-1.5 font-mono text-[10.5px] text-[#A8A29E]">
+                <span className="ml-1.5 font-mono text-[10px] text-ink-faint">
                   {item.dish_id}
                 </span>
                 {multiRestaurant && (
-                  <span className="ml-1.5 text-[11px] text-[#78716C]">
+                  <span className="ml-1.5 text-[10.5px] text-ink-soft">
                     · {item.restaurant_name}
                   </span>
                 )}
               </div>
-              <span className="shrink-0 font-semibold text-[#292524]">
+              <span className="shrink-0 font-bold text-ink tnum">
                 ₹{item.line_total}
               </span>
             </div>
@@ -103,19 +121,25 @@ export function ConfirmationCard({
         </div>
 
         {/* Pricing */}
-        <div className="space-y-1 text-[12.5px] text-[#57534E] px-1">
+        <div className="space-y-1 px-1 text-[12px] text-ink-soft">
           <div className="flex justify-between">
             <span>Subtotal</span>
-            <span>₹{quote.pricing.subtotal}</span>
+            <span className="tnum">₹{quote.pricing.subtotal}</span>
           </div>
           <div className="flex justify-between">
             <span>Delivery fee</span>
-            <span className={quote.pricing.delivery_fee === 0 ? "text-[#0D8A52] font-semibold" : ""}>
-              {quote.pricing.delivery_fee === 0 ? "FREE" : `₹${quote.pricing.delivery_fee}`}
+            <span
+              className={`tnum ${
+                quote.pricing.delivery_fee === 0 ? "font-bold text-basil" : ""
+              }`}
+            >
+              {quote.pricing.delivery_fee === 0
+                ? "FREE"
+                : `₹${quote.pricing.delivery_fee}`}
             </span>
           </div>
           {quote.restaurants && quote.restaurants.length > 0 && (
-            <div className="space-y-0.5 rounded-lg bg-[#FAF8F5] px-2 py-1.5 text-[11px] text-[#57534E]">
+            <div className="space-y-0.5 rounded-xl bg-surface-2 px-2.5 py-1.5 text-[10.5px]">
               {quote.restaurants.map((group) => (
                 <div
                   key={group.restaurant_id}
@@ -127,116 +151,128 @@ export function ConfirmationCard({
                       ? ` (${group.restaurant_city} → ${quote.delivery_address.city}, interstate)`
                       : ""}
                   </span>
-                  <span className={group.interstate ? "shrink-0 font-semibold text-amber-800" : "shrink-0 font-semibold"}>
-                    {group.delivery_fee === 0 ? "FREE (₹500+)" : `₹${group.delivery_fee}`}
+                  <span
+                    className={`shrink-0 font-semibold tnum ${
+                      group.interstate ? "text-saffron" : ""
+                    }`}
+                  >
+                    {group.delivery_fee === 0
+                      ? "FREE (₹500+)"
+                      : `₹${group.delivery_fee}`}
                   </span>
                 </div>
               ))}
             </div>
           )}
-          <p className="text-[10.5px] leading-relaxed text-[#78716C]">
+          <p className="text-[10px] leading-relaxed text-ink-faint">
             Same city: ₹29 per restaurant, FREE when that restaurant&apos;s items
             total ₹500+. Other state: ₹1.5/km (min ₹99), never waived by the ₹500
             rule. Delivery is summed per restaurant; GST 5% on food.
           </p>
           <div className="flex justify-between">
             <span>GST (5%)</span>
-            <span>₹{quote.pricing.gst}</span>
+            <span className="tnum">₹{quote.pricing.gst}</span>
           </div>
-          <div className="flex justify-between border-t border-[#E7E2D9] pt-2 text-[15px] font-extrabold text-[#141413]">
-            <span>Total Payable</span>
-            <span>₹{quote.pricing.total}</span>
+          <div className="flex items-end justify-between border-t border-line pt-2 text-ink">
+            <span className="text-[12px] font-bold uppercase tracking-wide">
+              Total Payable
+            </span>
+            <span className="font-display text-[22px] font-semibold leading-none tnum">
+              ₹{quote.pricing.total}
+            </span>
           </div>
         </div>
 
-        {/* Verified Address */}
-        <div className="flex items-start gap-2 rounded-xl bg-[#F5F2EC] px-3 py-2.5 text-[12px] text-[#44403C]">
-          <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#FF5200]" />
+        {/* Verified address */}
+        <div className="flex items-start gap-2 rounded-[16px] bg-surface-2 px-3 py-2.5 text-[11.5px] text-ink-soft">
+          <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-saffron" />
           <div>
-            <span className="font-semibold text-[#141413]">
+            <span className="font-bold text-ink">
               {quote.delivery_address.label} · {quote.delivery_address.area}
             </span>
-            <p className="text-[#78716C]">
+            <p>
               {quote.delivery_address.line1}, {quote.delivery_address.city}
             </p>
           </div>
         </div>
 
-        {/* Safety Checks */}
+        {/* Safety checks */}
         {safetyChecks.length > 0 && (
-          <div className="space-y-1 rounded-xl border border-emerald-200/70 bg-emerald-50/70 px-3 py-2.5">
+          <div className="space-y-1 rounded-[16px] border border-basil/25 bg-basil/8 px-3 py-2.5">
             {safetyChecks.map((check, i) => (
               <div
                 key={i}
-                className="flex items-center gap-1.5 text-[11.5px] font-medium text-emerald-800"
+                className="flex items-center gap-1.5 text-[10.5px] font-medium text-basil"
               >
-                <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
                 {check}
               </div>
             ))}
           </div>
         )}
 
-        {/* Interstate delivery warning + explicit "I proceed" confirmation */}
+        {/* Interstate warning + explicit "I proceed" */}
         {isInterstate && (
-          <div className="space-y-2.5 rounded-xl border border-amber-300 bg-amber-50 p-3">
-            <div className="flex items-start gap-2 text-[12.5px] text-amber-950">
-              <Truck className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+          <div className="space-y-2.5 rounded-[18px] border border-turmeric/40 bg-turmeric/10 p-3">
+            <div className="flex items-start gap-2 text-[12px] text-ink-soft">
+              <Truck className="mt-0.5 h-4 w-4 shrink-0 text-turmeric" />
               <div>
-                <p className="font-bold text-amber-900">
+                <p className="font-bold text-ink">
                   Interstate delivery charge &amp; food quality warning
                 </p>
                 {(quote.interstate_warnings ?? []).map((warning, i) => (
-                  <p key={i} className="mt-1 text-[12px] leading-relaxed text-amber-800">
+                  <p key={i} className="mt-1 leading-relaxed">
                     {warning}
                   </p>
                 ))}
-                {(!quote.interstate_warnings || quote.interstate_warnings.length === 0) && (
-                  <p className="mt-1 text-[12px] leading-relaxed text-amber-800">
-                    This order ships from another state. A distance-based interstate delivery
-                    charge applies, and food taste and hotness will be reduced during transit.
+                {(!quote.interstate_warnings ||
+                  quote.interstate_warnings.length === 0) && (
+                  <p className="mt-1 leading-relaxed">
+                    This order ships from another state. A distance-based
+                    interstate delivery charge applies, and food taste and
+                    hotness will be reduced during transit.
                   </p>
                 )}
               </div>
             </div>
-            <label className="flex items-start gap-2.5 rounded-lg border border-amber-300 bg-white/70 p-2.5 text-[12.5px] text-amber-950 cursor-pointer">
+            <label className="flex cursor-pointer items-start gap-2.5 rounded-[14px] border border-turmeric/40 bg-surface/80 p-2.5 text-[12px] text-ink-soft">
               <input
                 type="checkbox"
                 checked={interstateChecked}
                 onChange={(e) => setInterstateChecked(e.target.checked)}
-                className="mt-0.5 h-4 w-4 rounded accent-[#FF5200]"
+                className="mt-0.5 h-4 w-4 rounded accent-saffron"
               />
               <div>
-                <div className="flex items-center gap-1 font-bold text-amber-900">
-                  <AlertTriangle className="h-3.5 w-3.5" />
+                <div className="flex items-center gap-1 font-bold text-ink">
+                  <AlertTriangle className="h-3.5 w-3.5 text-turmeric" />
                   I proceed
                 </div>
-                <p className="mt-0.5 text-[12px] text-amber-800">
+                <p className="mt-0.5 leading-relaxed">
                   I understand the interstate delivery charge of ₹
-                  {quote.pricing.interstate_delivery_fee ?? 0} and that food taste and
-                  hotness will be reduced in transit. I explicitly confirm I proceed with
-                  this order.
+                  {quote.pricing.interstate_delivery_fee ?? 0} and that food taste
+                  and hotness will be reduced in transit. I explicitly confirm I
+                  proceed with this order.
                 </p>
               </div>
             </label>
           </div>
         )}
 
-        {/* High Value > ₹2,000 Guard */}
+        {/* High value guard */}
         {quote.requires_high_value_confirm && (
-          <label className="flex items-start gap-2.5 rounded-xl border border-amber-300 bg-amber-50 p-3 text-[12.5px] text-amber-950 cursor-pointer">
+          <label className="flex cursor-pointer items-start gap-2.5 rounded-[18px] border border-turmeric/40 bg-turmeric/10 p-3 text-[12px] text-ink-soft">
             <input
               type="checkbox"
               checked={highValueChecked}
               onChange={(e) => setHighValueChecked(e.target.checked)}
-              className="mt-0.5 h-4 w-4 rounded accent-[#FF5200]"
+              className="mt-0.5 h-4 w-4 rounded accent-saffron"
             />
             <div>
-              <div className="flex items-center gap-1 font-bold text-amber-900">
-                <AlertTriangle className="h-3.5 w-3.5" />
+              <div className="flex items-center gap-1 font-bold text-ink">
+                <AlertTriangle className="h-3.5 w-3.5 text-turmeric" />
                 High-Value Order Guard (Above ₹2,000)
               </div>
-              <p className="mt-0.5 text-[12px] text-amber-800">
+              <p className="mt-0.5 leading-relaxed">
                 I explicitly confirm placing this ₹{quote.pricing.total} order
                 {quote.user_budget
                   ? ` (exceeds my ₹${quote.user_budget} target budget)`
@@ -247,13 +283,13 @@ export function ConfirmationCard({
           </label>
         )}
 
-        {/* Action buttons */}
+        {/* Actions */}
         <div className="flex items-center gap-2 pt-1">
           <button
             type="button"
             disabled={!canConfirm || submitting}
             onClick={() => onConfirm(quote, highValueChecked, interstateChecked)}
-            className="flex-1 rounded-xl bg-[#FF5200] px-4 py-2.5 text-[13.5px] font-bold text-white shadow-sm transition-all hover:bg-[#E04300] disabled:opacity-40 cursor-pointer"
+            className="press flex-1 rounded-full bg-saffron px-4 py-2.5 text-[12.5px] font-extrabold text-white shadow-[0_10px_22px_-10px_rgba(255,90,31,0.95)] transition-colors hover:bg-saffron-deep disabled:opacity-40 cursor-pointer"
           >
             {submitting
               ? "Placing Order..."
@@ -265,13 +301,13 @@ export function ConfirmationCard({
             type="button"
             disabled={submitting}
             onClick={onCancel}
-            className="rounded-xl border border-[#E7E2D9] bg-white px-4 py-2.5 text-[13px] font-semibold text-[#57534E] hover:bg-[#F5F2EC] cursor-pointer"
+            className="press rounded-full border border-line bg-surface px-4 py-2.5 text-[12px] font-semibold text-ink-soft transition-colors hover:bg-surface-2 hover:text-ink cursor-pointer"
           >
             Cancel
           </button>
         </div>
 
-        <p className="text-center text-[10.5px] text-[#A8A29E]">
+        <p className="text-center text-[10px] text-ink-faint">
           Your total and delivery address are held while you review
         </p>
       </div>

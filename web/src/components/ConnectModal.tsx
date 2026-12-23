@@ -138,20 +138,20 @@ export function ConnectModal({ onClose }: { onClose: () => void }) {
         role="dialog"
         aria-modal="true"
         aria-label="Use Genie in your AI assistant"
-        className="flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl border border-[#E7E2D9] bg-[#FAF8F5] shadow-2xl animate-pop"
+        className="flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl border border-line bg-surface-2 shadow-2xl animate-pop"
         onClick={(event) => event.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-[#E7E2D9] bg-white px-5 py-4">
+        <div className="flex items-center justify-between border-b border-line bg-surface px-5 py-4">
           <div className="flex items-center gap-2.5">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-[#FF6A1A] to-[#E04300] text-white shadow-sm">
               <Sparkles className="h-4.5 w-4.5" />
             </div>
             <div>
-              <h2 className="text-[16px] font-extrabold text-[#141413]">
+              <h2 className="text-[16px] font-extrabold text-ink">
                 Take Genie with you
               </h2>
-              <p className="text-[12px] text-[#78716C]">
+              <p className="text-[12px] text-ink-soft">
                 Choose your AI assistant — setup takes about a minute.
               </p>
             </div>
@@ -160,7 +160,7 @@ export function ConnectModal({ onClose }: { onClose: () => void }) {
             type="button"
             aria-label="Close assistant setup"
             onClick={onClose}
-            className="rounded-xl p-1.5 text-[#78716C] hover:bg-[#F5F2EC] cursor-pointer"
+            className="rounded-xl p-1.5 text-ink-soft hover:bg-surface-2 cursor-pointer"
           >
             <X className="h-5 w-5" />
           </button>
@@ -177,7 +177,7 @@ export function ConnectModal({ onClose }: { onClose: () => void }) {
           )}
 
           {!info && !error ? (
-            <p className="py-8 text-center text-[12.5px] text-[#78716C]">
+            <p className="py-8 text-center text-[12.5px] text-ink-soft">
               Preparing your connection…
             </p>
           ) : (
@@ -194,10 +194,10 @@ export function ConnectModal({ onClose }: { onClose: () => void }) {
                         setAssistant(a.id);
                         setShowKey(false);
                       }}
-                      className={`flex items-start gap-2.5 rounded-2xl border bg-white p-3 text-left transition-all cursor-pointer ${
+                      className={`flex items-start gap-2.5 rounded-2xl border bg-surface p-3 text-left transition-all cursor-pointer ${
                         assistant === a.id
-                          ? "border-[#FF5200] ring-2 ring-[#FF5200]/20"
-                          : "border-[#E7E2D9] hover:border-[#FF5200]/50"
+                          ? "border-saffron ring-2 ring-[#FF5200]/20"
+                          : "border-line hover:border-saffron/50"
                       }`}
                     >
                       <span
@@ -206,11 +206,11 @@ export function ConnectModal({ onClose }: { onClose: () => void }) {
                         {a.monogram}
                       </span>
                       <span className="min-w-0">
-                        <span className="flex items-center gap-1 text-[13px] font-bold text-[#141413]">
-                          <a.Icon className="h-3.5 w-3.5 text-[#78716C]" />
+                        <span className="flex items-center gap-1 text-[13px] font-bold text-ink">
+                          <a.Icon className="h-3.5 w-3.5 text-ink-soft" />
                           {a.name}
                         </span>
-                        <span className="block text-[11px] text-[#78716C]">
+                        <span className="block text-[11px] text-ink-soft">
                           {a.tagline}
                         </span>
                       </span>
@@ -219,17 +219,17 @@ export function ConnectModal({ onClose }: { onClose: () => void }) {
                 </div>
 
                 {/* Steps */}
-                <div className="rounded-2xl border border-[#E7E2D9] bg-white p-4">
-                  <h3 className="text-[13px] font-extrabold text-[#141413]">
+                <div className="rounded-2xl border border-line bg-surface p-4">
+                  <h3 className="text-[13px] font-extrabold text-ink">
                     Connect {selected.name}
                   </h3>
                   <ol className="mt-2.5 space-y-2">
                     {selected.steps.map((step, i) => (
                       <li
                         key={step}
-                        className="flex gap-2.5 text-[12.5px] leading-relaxed text-[#57534E]"
+                        className="flex gap-2.5 text-[12.5px] leading-relaxed text-ink-soft"
                       >
-                        <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#FFF5EE] text-[10.5px] font-extrabold text-[#C23B00]">
+                        <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-saffron/10 text-[10.5px] font-extrabold text-[#C23B00]">
                           {i + 1}
                         </span>
                         {step}
@@ -238,7 +238,7 @@ export function ConnectModal({ onClose }: { onClose: () => void }) {
                   </ol>
 
                   {needsPublicUrl && (
-                    <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11.5px] font-medium text-amber-900">
+                    <p className="mt-3 rounded-xl border border-turmeric/40 bg-turmeric/10 px-3 py-2 text-[11.5px] font-medium text-ink-soft">
                       This demo runs on your computer. {selected.name} connectors
                       need a public HTTPS address — use a tunnel, or keep chatting
                       here for now.
@@ -247,12 +247,12 @@ export function ConnectModal({ onClose }: { onClose: () => void }) {
 
                   {/* Credentials */}
                   <div className="mt-4 space-y-2">
-                    <div className="flex items-center justify-between gap-3 rounded-xl border border-[#E7E2D9] bg-[#FAF8F5] px-3 py-2">
+                    <div className="flex items-center justify-between gap-3 rounded-xl border border-line bg-surface-2 px-3 py-2">
                       <div className="min-w-0">
-                        <p className="text-[10.5px] font-bold uppercase tracking-wide text-[#78716C]">
+                        <p className="text-[10.5px] font-bold uppercase tracking-wide text-ink-soft">
                           Server URL
                         </p>
-                        <p className="truncate font-mono text-[11.5px] text-[#141413]">
+                        <p className="truncate font-mono text-[11.5px] text-ink">
                           {info.endpoint}
                         </p>
                       </div>
@@ -260,7 +260,7 @@ export function ConnectModal({ onClose }: { onClose: () => void }) {
                         type="button"
                         aria-label="Copy server URL"
                         onClick={() => void copy("url", info.endpoint)}
-                        className="shrink-0 rounded-lg p-1.5 text-[#FF5200] hover:bg-[#FFF5EE] cursor-pointer"
+                        className="shrink-0 rounded-lg p-1.5 text-saffron hover:bg-saffron/10 cursor-pointer"
                       >
                         {copied === "url" ? (
                           <Check className="h-3.5 w-3.5" />
@@ -270,12 +270,12 @@ export function ConnectModal({ onClose }: { onClose: () => void }) {
                       </button>
                     </div>
 
-                    <div className="flex items-center justify-between gap-3 rounded-xl border border-[#E7E2D9] bg-[#FAF8F5] px-3 py-2">
+                    <div className="flex items-center justify-between gap-3 rounded-xl border border-line bg-surface-2 px-3 py-2">
                       <div className="min-w-0">
-                        <p className="text-[10.5px] font-bold uppercase tracking-wide text-[#78716C]">
+                        <p className="text-[10.5px] font-bold uppercase tracking-wide text-ink-soft">
                           Your private key · {info.user_name}
                         </p>
-                        <p className="truncate font-mono text-[11.5px] text-[#141413]">
+                        <p className="truncate font-mono text-[11.5px] text-ink">
                           {showKey ? info.token : "••••••••••••••••••••••••"}
                         </p>
                       </div>
@@ -284,7 +284,7 @@ export function ConnectModal({ onClose }: { onClose: () => void }) {
                           type="button"
                           onClick={() => setShowKey((v) => !v)}
                           aria-label={showKey ? "Hide private key" : "Show private key"}
-                          className="rounded-lg p-1.5 text-[#57534E] hover:bg-[#EFEBE3] cursor-pointer"
+                          className="rounded-lg p-1.5 text-ink-soft hover:bg-surface-3 cursor-pointer"
                         >
                           <KeyRound className="h-3.5 w-3.5" />
                         </button>
@@ -292,7 +292,7 @@ export function ConnectModal({ onClose }: { onClose: () => void }) {
                           type="button"
                           aria-label="Copy private key"
                           onClick={() => void copy("key", info.token)}
-                          className="rounded-lg p-1.5 text-[#FF5200] hover:bg-[#FFF5EE] cursor-pointer"
+                          className="rounded-lg p-1.5 text-saffron hover:bg-saffron/10 cursor-pointer"
                         >
                           {copied === "key" ? (
                             <Check className="h-3.5 w-3.5" />
@@ -310,7 +310,7 @@ export function ConnectModal({ onClose }: { onClose: () => void }) {
                       onClick={() =>
                         void copy("setup", buildSetup(assistant, info))
                       }
-                      className="inline-flex items-center gap-2 rounded-xl bg-[#141413] px-3.5 py-2 text-[12px] font-bold text-white hover:bg-[#FF5200] transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-2 rounded-xl bg-[#141413] px-3.5 py-2 text-[12px] font-bold text-white hover:bg-saffron transition-colors cursor-pointer"
                     >
                       {copied === "setup" ? (
                         <Check className="h-3.5 w-3.5" />
@@ -323,7 +323,7 @@ export function ConnectModal({ onClose }: { onClose: () => void }) {
                       type="button"
                       onClick={() => void rotate()}
                       disabled={rotating}
-                      className="inline-flex items-center gap-1 rounded-xl px-2 py-1.5 text-[11.5px] font-semibold text-[#57534E] hover:text-[#141413] disabled:opacity-50 cursor-pointer"
+                      className="inline-flex items-center gap-1 rounded-xl px-2 py-1.5 text-[11.5px] font-semibold text-ink-soft hover:text-ink disabled:opacity-50 cursor-pointer"
                     >
                       <RefreshCw
                         className={`h-3 w-3 ${rotating ? "animate-spin" : ""}`}
@@ -331,13 +331,13 @@ export function ConnectModal({ onClose }: { onClose: () => void }) {
                       Refresh my key
                     </button>
                   </div>
-                  <p className="mt-2 text-[11px] text-[#A8A29E]">
+                  <p className="mt-2 text-[11px] text-ink-faint">
                     Your key is personal — anyone with it can use your account. Keep
                     the copied setup private.
                   </p>
                 </div>
 
-                <div className="flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-[11.5px] leading-relaxed text-emerald-900">
+                <div className="flex items-start gap-2 rounded-xl border border-basil/30 bg-basil/10 px-3 py-2.5 text-[11.5px] leading-relaxed text-emerald-900">
                   <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
                   Your diet, allergen and budget settings travel with you. Orders
                   always need your approval before they're placed.

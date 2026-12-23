@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
+  ArrowRight,
   ArrowUp,
   Bike,
   CheckCircle2,
@@ -493,11 +494,11 @@ export default function App() {
     }
   };
 
-  const handleAddDish = async (dish: Dish) => {
+  const handleAddDish = async (dish: Dish, quantity = 1) => {
     setAddingDishId(dish.id);
     try {
       // Unlimited multi-restaurant cart: every selection is added (same dish stacks qty).
-      const res = await api.addToCart(dish.id, 1);
+      const res = await api.addToCart(dish.id, quantity);
       setCart(res.cart);
       setRightTab("cart");
       pushToast(
@@ -813,7 +814,7 @@ export default function App() {
   }
 
   return (
-    <div className="app-shell flex h-screen flex-col overflow-hidden bg-[#FAF8F5]">
+    <div className="app-shell flex h-screen flex-col overflow-hidden bg-canvas text-ink">
       <CurtainIntro />
       <Header
         profile={profile}
@@ -826,16 +827,16 @@ export default function App() {
       />
 
       {!signedIn && (
-        <div className="flex flex-wrap items-center justify-center gap-2 border-b border-amber-200/80 bg-amber-50/95 px-4 py-1.5 text-[12px] text-amber-900">
-          <Info className="h-3.5 w-3.5 shrink-0 text-amber-600" />
+        <div className="flex flex-wrap items-center justify-center gap-2 border-b border-line bg-surface-2/80 px-4 py-1.5 text-[12px] text-ink-soft">
+          <Info className="h-3.5 w-3.5 shrink-0 text-saffron" />
           <span>
-            Browsing as <strong>guest</strong> — chats, cart and orders are{" "}
-            <strong>not saved</strong>.
+            Browsing as <strong className="text-ink">guest</strong> — chats, cart and orders are{" "}
+            <strong className="text-ink">not saved</strong>.
           </span>
           <button
             type="button"
             onClick={() => setAuthOpen(true)}
-            className="font-bold text-[#FF5200] underline hover:text-[#D93800] cursor-pointer"
+            className="font-bold text-saffron underline decoration-saffron/40 underline-offset-2 hover:text-saffron-deep cursor-pointer"
           >
             Sign in to save
           </button>
@@ -892,7 +893,7 @@ export default function App() {
                       <button
                         type="button"
                         onClick={() => setHistoryOpen((v) => !v)}
-                        className="inline-flex items-center gap-1.5 rounded-full border border-[#E7E2D9] bg-white px-3 py-1 text-[11.5px] font-semibold text-[#57534E] hover:border-[#FF5200]/50 hover:text-[#141413] cursor-pointer"
+                        className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-1 text-[11.5px] font-semibold text-ink-soft hover:border-[#FF5200]/50 hover:text-ink cursor-pointer"
                       >
                         <History className="h-3.5 w-3.5 text-[#FF5200]" />
                         Saved Chats ({sessions.length})
@@ -900,15 +901,15 @@ export default function App() {
                     </div>
                   )}
                   {historyOpen && sessions.length > 0 && (
-                    <div className="mb-4 rounded-2xl border border-[#E7E2D9] bg-white p-3 shadow-lg animate-pop">
+                    <div className="mb-4 rounded-2xl border border-line bg-surface p-3 shadow-lg animate-pop">
                       <div className="mb-2 flex items-center justify-between px-1">
-                        <span className="text-[11px] font-bold uppercase tracking-wider text-[#78716C]">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-ink-soft">
                           Saved Chat History
                         </span>
                         <button
                           type="button"
                           onClick={() => setHistoryOpen(false)}
-                          className="text-[#78716C] hover:text-[#141413] cursor-pointer"
+                          className="text-ink-soft hover:text-ink cursor-pointer"
                         >
                           <X className="h-4 w-4" />
                         </button>
@@ -917,7 +918,7 @@ export default function App() {
                         {sessions.map((s) => (
                           <div
                             key={s.id}
-                            className="flex items-center justify-between gap-2 rounded-xl border border-[#F0ECE6] bg-[#FAF8F5] px-3 py-2 hover:border-[#FF5200]/45"
+                            className="flex items-center justify-between gap-2 rounded-xl border border-line bg-surface-2 px-3 py-2 hover:border-[#FF5200]/45"
                           >
                             <button
                               type="button"
@@ -925,7 +926,7 @@ export default function App() {
                               className="flex min-w-0 flex-1 items-center gap-2 text-left cursor-pointer"
                             >
                               <MessageSquare className="h-3.5 w-3.5 shrink-0 text-[#FF5200]" />
-                              <span className="truncate text-[12.5px] font-semibold text-[#141413]">
+                              <span className="truncate text-[12.5px] font-semibold text-ink">
                                 {s.title}
                               </span>
                               <span className="shrink-0 text-[10.5px] text-[#8B7F72]">
@@ -936,7 +937,7 @@ export default function App() {
                               type="button"
                               onClick={() => handleDeleteSession(s.id)}
                               title="Delete saved chat"
-                              className="rounded-lg p-1 text-[#A8A29E] hover:bg-red-50 hover:text-red-600 cursor-pointer"
+                              className="rounded-lg p-1 text-ink-faint hover:bg-red-50 hover:text-red-600 cursor-pointer"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
                             </button>
@@ -951,9 +952,10 @@ export default function App() {
                     featuredDishes={featuredDishes}
                     cartQtyByDish={cartQtyByDish}
                     onSelectPrompt={(txt) => void sendMessage(txt)}
-                    onAddDish={(d) => void handleAddDish(d)}
+                    onAddDish={(d, qty) => void handleAddDish(d, qty)}
                     addingDishId={addingDishId}
                     starterPrompts={STARTER_PROMPTS}
+                    onUpdateQty={handleUpdateQty}
                   />
                 </div>
               ) : (
@@ -968,7 +970,7 @@ export default function App() {
                         <button
                           type="button"
                           onClick={() => setHistoryOpen((v) => !v)}
-                          className="inline-flex items-center gap-1 rounded-full border border-[#E7E2D9] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#57534E] hover:text-[#141413] cursor-pointer"
+                          className="inline-flex items-center gap-1 rounded-full border border-line bg-surface px-2.5 py-1 text-[11px] font-semibold text-ink-soft hover:text-ink cursor-pointer"
                         >
                           <History className="h-3 w-3 text-[#FF5200]" /> History ({sessions.length})
                         </button>
@@ -976,7 +978,7 @@ export default function App() {
                       <button
                         type="button"
                         onClick={handleStartNewChat}
-                        className="inline-flex items-center gap-1 rounded-full border border-[#E7E2D9] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#141413] hover:border-[#FF5200] hover:text-[#FF5200] cursor-pointer"
+                        className="inline-flex items-center gap-1 rounded-full border border-line bg-surface px-2.5 py-1 text-[11px] font-semibold text-ink hover:border-[#FF5200] hover:text-[#FF5200] cursor-pointer"
                       >
                         <Plus className="h-3 w-3" /> New chat
                       </button>
@@ -984,15 +986,15 @@ export default function App() {
                   </div>
 
                   {historyOpen && sessions.length > 0 && (
-                    <div className="rounded-2xl border border-[#E7E2D9] bg-white p-3 shadow-lg animate-pop">
+                    <div className="rounded-2xl border border-line bg-surface p-3 shadow-lg animate-pop">
                       <div className="mb-2 flex items-center justify-between px-1">
-                        <span className="text-[11px] font-bold uppercase tracking-wider text-[#78716C]">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-ink-soft">
                           Saved Chat History
                         </span>
                         <button
                           type="button"
                           onClick={() => setHistoryOpen(false)}
-                          className="text-[#78716C] hover:text-[#141413] cursor-pointer"
+                          className="text-ink-soft hover:text-ink cursor-pointer"
                         >
                           <X className="h-4 w-4" />
                         </button>
@@ -1003,8 +1005,8 @@ export default function App() {
                             key={s.id}
                             className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 ${
                               s.id === activeSessionId
-                                ? "border-[#FF5200] bg-[#FFF5EE]"
-                                : "border-[#F0ECE6] bg-[#FAF8F5] hover:border-[#FF5200]/45"
+                                ? "border-[#FF5200] bg-saffron/10"
+                                : "border-line bg-surface-2 hover:border-[#FF5200]/45"
                             }`}
                           >
                             <button
@@ -1013,7 +1015,7 @@ export default function App() {
                               className="flex min-w-0 flex-1 items-center gap-2 text-left cursor-pointer"
                             >
                               <MessageSquare className="h-3.5 w-3.5 shrink-0 text-[#FF5200]" />
-                              <span className="truncate text-[12.5px] font-semibold text-[#141413]">
+                              <span className="truncate text-[12.5px] font-semibold text-ink">
                                 {s.title}
                               </span>
                               <span className="shrink-0 text-[10.5px] text-[#8B7F72]">
@@ -1024,7 +1026,7 @@ export default function App() {
                               type="button"
                               onClick={() => handleDeleteSession(s.id)}
                               title="Delete saved chat"
-                              className="rounded-lg p-1 text-[#A8A29E] hover:bg-red-50 hover:text-red-600 cursor-pointer"
+                              className="rounded-lg p-1 text-ink-faint hover:bg-red-50 hover:text-red-600 cursor-pointer"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
                             </button>
@@ -1037,7 +1039,7 @@ export default function App() {
                   {messages.map((msg) =>
                     msg.role === "user" ? (
                       <div key={msg.id} className="flex justify-end animate-pop">
-                        <div className="user-bubble max-w-[82%] rounded-2xl rounded-br-sm px-4 py-2.5 text-[14.5px] leading-relaxed text-white shadow-[0_4px_14px_rgba(255,82,0,0.18)]">
+                        <div className="user-bubble max-w-[82%] rounded-[20px] rounded-br-md px-4 py-2.5 text-[14.5px] leading-relaxed text-white">
                           {msg.content}
                         </div>
                       </div>
@@ -1069,7 +1071,7 @@ export default function App() {
                           )}
 
                           {/* Streaming message text */}
-                          <div className="assistant-bubble rounded-2xl rounded-tl-sm border border-[#EDE3D6] bg-white px-4 py-3 shadow-[0_2px_10px_rgba(255,82,0,0.06)]">
+                          <div className="assistant-bubble rounded-[20px] rounded-tl-md border border-line bg-surface px-4 py-3 shadow-card">
                             <MarkdownLite
                               content={msg.content}
                               streaming={msg.streaming}
@@ -1113,6 +1115,7 @@ export default function App() {
                                   inCartQty={cartQtyByDish[d.id] ?? 0}
                                   onAdd={(dish) => void handleAddDish(dish)}
                                   adding={addingDishId === d.id}
+                                  onUpdateQty={handleUpdateQty}
                                 />
                               ))}
                             </div>
@@ -1128,11 +1131,11 @@ export default function App() {
                                   onClick={() =>
                                     void sendMessage(`show menu from ${r.id}`)
                                   }
-                                  className="flex items-start justify-between gap-2 rounded-2xl border border-[#E7E2D9] bg-white p-3.5 text-left hover:border-[#FF5200]/50 hover:shadow-sm cursor-pointer"
+                                  className="flex items-start justify-between gap-2 rounded-2xl border border-line bg-surface p-3.5 text-left hover:border-[#FF5200]/50 hover:shadow-sm cursor-pointer"
                                 >
                                   <div className="min-w-0">
                                     <div className="flex items-center gap-1.5">
-                                      <span className="font-mono text-[10.5px] text-[#78716C]">
+                                      <span className="font-mono text-[10.5px] text-ink-soft">
                                         {r.id}
                                       </span>
                                       <span
@@ -1145,14 +1148,14 @@ export default function App() {
                                         {r.is_open ? "OPEN" : "CLOSED"}
                                       </span>
                                     </div>
-                                    <h4 className="mt-1 truncate text-[13.5px] font-bold text-[#141413]">
+                                    <h4 className="mt-1 truncate text-[13.5px] font-bold text-ink">
                                       {r.name}
                                     </h4>
-                                    <p className="text-[11.5px] text-[#78716C]">
+                                    <p className="text-[11.5px] text-ink-soft">
                                       {r.cuisine} · ~{r.travel_minutes ?? 12}m ride
                                     </p>
                                   </div>
-                                  <span className="inline-flex shrink-0 items-center gap-0.5 rounded-lg bg-[#FFF5EE] px-1.5 py-0.5 text-[11px] font-bold text-[#C23B00]">
+                                  <span className="inline-flex shrink-0 items-center gap-0.5 rounded-lg bg-saffron/10 px-1.5 py-0.5 text-[11px] font-bold text-[#C23B00]">
                                     <Star className="h-3 w-3 fill-[#FF5200] text-[#FF5200]" />
                                     {r.rating.toFixed(1)}
                                   </span>
@@ -1206,16 +1209,16 @@ export default function App() {
           </div>
 
           {/* Composer */}
-          <div className="border-t border-[#E7E2D9] bg-[#FAF8F5]/95 px-4 py-3 backdrop-blur-sm">
+          <div className="border-t border-line bg-canvas/85 px-4 py-3 backdrop-blur-xl">
             <div className="mx-auto max-w-3xl">
-              <div className="flex items-end gap-2 rounded-2xl border border-[#DDD7CD] bg-white p-2 shadow-[0_4px_16px_rgba(20,20,19,0.05)] focus-within:border-[#FF5200] focus-within:ring-2 focus-within:ring-[#FF5200]/15 transition-all">
+              <div className="flex items-end gap-2 rounded-[22px] border border-line bg-surface p-2 shadow-card transition-all focus-within:border-saffron/60 focus-within:ring-2 focus-within:ring-saffron/15">
                 <button
                   type="button"
                   disabled={busy}
                   onClick={handleStartNewChat}
                   title="New chat (saves current chat to history)"
                   aria-label="New chat"
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#E7E2D9] bg-[#FAF8F5] text-[#141413] transition-colors hover:border-[#FF5200] hover:bg-[#FFF5EE] hover:text-[#FF5200] disabled:opacity-40 cursor-pointer"
+                  className="press flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-line bg-surface-2 text-ink transition-colors hover:border-saffron/50 hover:text-saffron disabled:opacity-40 cursor-pointer"
                 >
                   <Plus className="h-4.5 w-4.5" />
                 </button>
@@ -1232,19 +1235,19 @@ export default function App() {
                     }
                   }}
                   placeholder={`Ask Genie in ${profile?.city ?? "Bengaluru"}… e.g. "spicy veg under ₹300 in 30 min, no peanuts"`}
-                  className="max-h-28 flex-1 resize-none bg-transparent px-2 py-1.5 text-[14px] text-[#141413] placeholder:text-[#A8A29E] outline-none"
+                  className="max-h-28 flex-1 resize-none bg-transparent px-2 py-1.5 text-[14px] text-ink placeholder:text-ink-faint outline-none"
                 />
                 <button
                   type="button"
                   disabled={busy || !input.trim()}
                   onClick={() => void sendMessage(input)}
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#FF5200] text-white transition-all hover:bg-[#E04300] disabled:opacity-35 cursor-pointer"
+                  className="press flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-saffron text-white shadow-[0_8px_18px_-8px_rgba(255,90,31,0.9)] transition-colors hover:bg-saffron-deep disabled:opacity-35 cursor-pointer"
                   aria-label="Send message"
                 >
                   <ArrowUp className="h-4.5 w-4.5" />
                 </button>
               </div>
-              <p className="mt-1.5 text-center text-[11px] text-[#A8A29E]">
+              <p className="mt-1.5 text-center text-[11px] text-ink-faint">
                 Your safety settings apply to every suggestion · Orders are only
                 placed after you confirm
               </p>
@@ -1253,7 +1256,7 @@ export default function App() {
         </main>
 
         {/* Desktop Right Panel */}
-        <div className="hidden w-[340px] shrink-0 lg:block xl:w-[365px]">
+        <div className="hidden w-[360px] shrink-0 lg:block xl:w-[390px]">
           <CartPanel
             cart={cart}
             orders={orders}
@@ -1275,14 +1278,26 @@ export default function App() {
           aria-label="Open cart and orders"
           aria-expanded={mobilePanelOpen}
           onClick={() => setMobilePanelOpen(true)}
-          className="fixed bottom-20 right-4 z-30 flex lg:hidden items-center gap-2 rounded-full bg-[#141413] px-4 py-2.5 text-[13px] font-bold text-white shadow-xl"
+          className="glass-dark press fixed bottom-20 right-4 z-30 flex items-center gap-2.5 rounded-full px-3.5 py-2.5 text-[12.5px] font-bold text-white shadow-float lg:hidden"
         >
-          <ShoppingBag className="h-4 w-4 text-[#FF5200]" />
-          <span>Cart</span>
-          {itemCount > 0 && (
-            <span className="rounded-full bg-[#FF5200] px-1.5 py-0.5 text-[10.5px] leading-none">
-              {itemCount}
-            </span>
+          <span className="relative flex h-7 w-7 items-center justify-center rounded-full bg-saffron">
+            <ShoppingBag className="h-3.5 w-3.5 text-white" />
+            {itemCount > 0 && (
+              <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-turmeric px-1 text-[9px] font-extrabold text-[#3a2400] tnum">
+                {itemCount}
+              </span>
+            )}
+          </span>
+          {itemCount > 0 ? (
+            <>
+              <span className="tnum">₹{cart?.pricing.total ?? 0}</span>
+              <span className="h-3.5 w-px bg-surface/20" />
+              <span className="flex items-center gap-1 text-[#FFD9A8]">
+                View Cart <ArrowRight className="h-3.5 w-3.5" />
+              </span>
+            </>
+          ) : (
+            <span>Cart</span>
           )}
         </button>
 
@@ -1296,14 +1311,14 @@ export default function App() {
               role="dialog"
               aria-modal="true"
               aria-label="Cart and orders"
-              className="relative h-full w-full max-w-[360px] bg-white shadow-2xl"
+              className="relative h-full w-full max-w-[360px] bg-surface shadow-2xl"
               onClick={(event) => event.stopPropagation()}
             >
               <button
                 type="button"
                 aria-label="Close cart and orders"
                 onClick={closeMobilePanel}
-                className="absolute left-3 top-2.5 z-10 rounded-lg bg-white/90 p-1 text-[#57534E] shadow"
+                className="absolute left-3 top-2.5 z-10 rounded-lg bg-surface/90 p-1 text-ink-soft shadow"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -1334,7 +1349,7 @@ export default function App() {
             role="dialog"
             aria-modal="true"
             aria-label="Interstate delivery confirmation"
-            className="w-full max-w-md overflow-hidden rounded-3xl border border-amber-300 bg-white shadow-2xl animate-pop"
+            className="w-full max-w-md overflow-hidden rounded-3xl border border-amber-300 bg-surface shadow-2xl animate-pop"
             onClick={(event) => event.stopPropagation()}
           >
             <div className="flex items-center gap-2 bg-amber-100 px-5 py-3.5 text-amber-950">
@@ -1344,12 +1359,12 @@ export default function App() {
               </h2>
             </div>
             <div className="space-y-3 p-5">
-              <div className="flex items-start gap-3 rounded-2xl border border-[#F0ECE6] bg-[#FAF8F5] p-3">
+              <div className="flex items-start gap-3 rounded-2xl border border-line bg-surface-2 p-3">
                 <div className="min-w-0">
-                  <p className="text-[13.5px] font-extrabold text-[#141413]">
+                  <p className="text-[13.5px] font-extrabold text-ink">
                     {pendingInterstate.dish.name}
                   </p>
-                  <p className="text-[11.5px] text-[#78716C]">
+                  <p className="text-[11.5px] text-ink-soft">
                     {pendingInterstate.dish.restaurant_name} ·{" "}
                     {pendingInterstate.dish.restaurant_city} · ₹
                     {pendingInterstate.dish.price}
@@ -1406,7 +1421,7 @@ export default function App() {
                   type="button"
                   disabled={addingDishId === pendingInterstate.dish.id}
                   onClick={() => setPendingInterstate(null)}
-                  className="rounded-xl border border-[#E7E2D9] bg-white px-4 py-2.5 text-[13px] font-semibold text-[#57534E] hover:bg-[#F5F2EC] cursor-pointer"
+                  className="rounded-xl border border-line bg-surface px-4 py-2.5 text-[13px] font-semibold text-ink-soft hover:bg-surface-2 cursor-pointer"
                 >
                   Cancel
                 </button>
@@ -1433,6 +1448,7 @@ export default function App() {
           city={profile.city}
           cartQtyByDish={cartQtyByDish}
           onAddDish={(d) => void handleAddDish(d)}
+          onUpdateQty={handleUpdateQty}
           onClose={() => setModal(null)}
         />
       )}

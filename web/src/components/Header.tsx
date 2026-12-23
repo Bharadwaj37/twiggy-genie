@@ -1,4 +1,14 @@
-import { Bot, Flame, LogIn, MapPin, Store, UserCheck } from "lucide-react";
+import { useEffect, useState } from "react";
+import {
+  Bot,
+  Flame,
+  LogIn,
+  MapPin,
+  Moon,
+  Store,
+  Sun,
+  UserCheck,
+} from "lucide-react";
 import type { City, UserProfile } from "../types";
 
 const CITIES: City[] = [
@@ -9,6 +19,22 @@ const CITIES: City[] = [
   "Chennai",
   "Pune",
 ];
+
+function useTheme() {
+  const [dark, setDark] = useState(() => {
+    if (typeof document === "undefined") return false;
+    const stored = localStorage.getItem("twiggy_theme");
+    if (stored) return stored === "dark";
+    return document.documentElement.classList.contains("dark");
+  });
+
+  useEffect(() => {
+    document.documentElement.classList.toggle("dark", dark);
+    localStorage.setItem("twiggy_theme", dark ? "dark" : "light");
+  }, [dark]);
+
+  return { dark, toggle: () => setDark((v) => !v) };
+}
 
 export function Header({
   profile,
@@ -27,37 +53,40 @@ export function Header({
   onOpenConnect: () => void;
   onOpenCatalogue: () => void;
 }) {
+  const { dark, toggle } = useTheme();
+
   return (
-    <header className="app-header sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-[#EDE4D8] px-4 py-2.5 backdrop-blur-md">
+    <header className="app-header sticky top-0 z-30 flex items-center justify-between gap-2 border-b px-3 py-2.5 backdrop-blur-xl sm:gap-3 sm:px-5">
       {/* Brand */}
-      <div className="flex items-center gap-2.5 min-w-0">
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#FF7A2F] via-[#FF5200] to-[#D93800] text-white shadow-[0_4px_14px_rgba(255,82,0,0.34)]">
+      <div className="flex min-w-0 items-center gap-2.5">
+        <div className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-[12px] bg-gradient-to-br from-[#FF7A2F] via-saffron to-[#C93A00] text-white shadow-[0_6px_18px_-6px_rgba(255,90,31,0.8)]">
           <Flame className="h-4.5 w-4.5 fill-white/90" />
+          <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-turmeric ring-2 ring-surface" />
         </div>
         <div className="min-w-0">
-          <div className="flex items-center gap-1.5">
-            <span className="text-[15.5px] font-extrabold tracking-tight text-[#141413]">
-              Twiggy <span className="text-[#FF5200]">Genie</span>
+          <div className="flex items-baseline gap-1.5">
+            <span className="font-display text-[17px] font-semibold tracking-tight text-ink">
+              Twiggy <span className="italic text-saffron">Genie</span>
             </span>
-            <span className="hidden sm:inline-flex items-center rounded-full bg-gradient-to-r from-[#FF5200] to-[#F59E0B] px-2 py-0.5 text-[9.5px] font-extrabold tracking-wide text-white shadow-xs">
-              EXPRESS
+            <span className="hidden rounded-full bg-saffron/10 px-1.5 py-0.5 text-[8.5px] font-extrabold uppercase tracking-[0.14em] text-saffron sm:inline">
+              Express
             </span>
           </div>
-          <p className="hidden md:block text-[11px] text-[#78716C] -mt-0.5">
-            Freshly cooked food · Delivered fast
+          <p className="hidden text-[10.5px] text-ink-soft md:block">
+            Freshly cooked · delivered with care
           </p>
         </div>
       </div>
 
       {/* Controls */}
-      <div className="flex items-center gap-2 shrink-0">
-        {/* City switcher */}
-        <div className="hidden sm:flex items-center gap-1 rounded-xl border border-[#EDE4D8] bg-white/90 px-2.5 py-1.5 text-[12.5px] shadow-sm">
-          <MapPin className="h-3.5 w-3.5 text-[#FF5200]" />
+      <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+        {/* Location */}
+        <div className="hidden items-center gap-1 rounded-full border border-line bg-surface/80 px-2.5 py-1.5 text-[12px] shadow-sm sm:flex">
+          <MapPin className="h-3.5 w-3.5 text-saffron" />
           <select
             value={profile?.city ?? "Bengaluru"}
             onChange={(e) => onCityChange(e.target.value as City)}
-            className="bg-transparent font-semibold text-[#141413] outline-none cursor-pointer"
+            className="cursor-pointer bg-transparent font-semibold text-ink outline-none"
             aria-label="Select city"
           >
             {CITIES.map((c) => (
@@ -68,14 +97,25 @@ export function Header({
           </select>
         </div>
 
-        {/* Catalogue button */}
+        {/* Catalogue */}
         <button
           type="button"
           onClick={onOpenCatalogue}
-          className="hidden lg:inline-flex items-center gap-1.5 rounded-xl border border-amber-300/80 bg-gradient-to-r from-amber-50 to-orange-50 px-3 py-1.5 text-[12.5px] font-bold text-[#B83200] hover:from-amber-100 hover:to-orange-100 transition-colors cursor-pointer"
+          className="press hidden items-center gap-1.5 rounded-full border border-line bg-surface/80 px-3 py-1.5 text-[12px] font-bold text-ink transition-colors hover:border-saffron/50 hover:text-saffron lg:inline-flex cursor-pointer"
         >
-          <Store className="h-3.5 w-3.5 text-[#FF5200]" />
+          <Store className="h-3.5 w-3.5 text-saffron" />
           Catalogue
+        </button>
+
+        {/* Theme toggle */}
+        <button
+          type="button"
+          onClick={toggle}
+          aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}
+          title={dark ? "Light mode" : "Dark mode"}
+          className="press flex h-8 w-8 items-center justify-center rounded-full border border-line bg-surface/80 text-ink-soft transition-colors hover:text-saffron cursor-pointer"
+        >
+          {dark ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
         </button>
 
         {/* Assistant connection */}
@@ -84,41 +124,36 @@ export function Header({
           onClick={onOpenConnect}
           aria-label="Use Genie in OpenCode, ChatGPT or Claude"
           title="Use Genie in OpenCode, ChatGPT or Claude"
-          className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#141413] to-[#3A3632] px-3 py-1.5 text-[12px] font-semibold text-white shadow-sm transition-all hover:from-[#FF5200] hover:to-[#E04300] cursor-pointer"
+          className="press inline-flex items-center gap-1.5 rounded-full bg-ink px-2.5 py-1.5 text-[11.5px] font-semibold text-canvas shadow-sm transition-colors hover:bg-saffron sm:px-3 cursor-pointer"
         >
           <Bot className="h-3.5 w-3.5" />
-          <span className="hidden sm:inline">Connect an assistant</span>
+          <span className="hidden sm:inline">Connect</span>
         </button>
 
-        {/* Account / Sign in */}
+        {/* Account */}
         {signedIn && profile ? (
           <button
             type="button"
             onClick={onOpenProfile}
-            className="inline-flex items-center gap-2 rounded-xl border border-[#EDE4D8] bg-white/90 pl-1.5 pr-2.5 py-1 text-[12px] shadow-sm hover:border-[#FF5200]/50 transition-colors cursor-pointer"
+            className="press inline-flex items-center gap-1.5 rounded-full border border-line bg-surface/80 py-1 pl-1 pr-1.5 text-[12px] shadow-sm transition-colors hover:border-saffron/50 sm:pr-2.5 cursor-pointer"
             title={`${profile.name} — Account and safety settings`}
           >
-            <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-gradient-to-br from-[#FF8A3D] to-[#E04300] text-[10.5px] font-extrabold text-white">
+            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-gradient-to-br from-[#FF8A3D] to-[#D93800] text-[10px] font-extrabold text-white">
               {profile.avatar_initials}
             </span>
-            <span className="hidden md:inline max-w-[120px] truncate font-bold text-[#141413]">
+            <span className="hidden max-w-[110px] truncate font-bold text-ink md:inline">
               {profile.name}
             </span>
-            <span className="hidden xl:flex items-center gap-1 font-semibold text-[#141413]">
-              <UserCheck className="h-3 w-3 text-[#0D8A52]" />
+            <span className="hidden items-center gap-1 font-semibold text-ink xl:flex">
+              <UserCheck className="h-3 w-3 text-basil" />
               {profile.diet.toUpperCase()}
-              {profile.allergens.length > 0 && (
-                <span className="text-[10.5px] font-normal text-[#8B7F72]">
-                  · no {profile.allergens.slice(0, 2).join(", ")}
-                </span>
-              )}
             </span>
           </button>
         ) : (
           <button
             type="button"
             onClick={onOpenAuth}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#FF7A2F] to-[#FF5200] px-3 py-1.5 text-[12px] font-bold text-white shadow-[0_4px_12px_rgba(255,82,0,0.28)] transition-all hover:from-[#FF5200] hover:to-[#D93800] cursor-pointer"
+            className="press inline-flex items-center gap-1.5 rounded-full bg-saffron px-3 py-1.5 text-[11.5px] font-bold text-white shadow-[0_6px_16px_-6px_rgba(255,90,31,0.9)] transition-colors hover:bg-saffron-deep cursor-pointer"
           >
             <LogIn className="h-3.5 w-3.5" />
             <span>Sign in</span>
