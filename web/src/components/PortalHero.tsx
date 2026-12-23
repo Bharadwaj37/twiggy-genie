@@ -17,7 +17,7 @@ import {
   Wallet,
   X,
 } from "lucide-react";
-import type { Dish, UserProfile } from "../types";
+import type { City, Diet, Dish, UserProfile } from "../types";
 import {
   FALLBACK_DISH_IMAGE,
   HERO_IMAGE,
@@ -47,6 +47,22 @@ const QUICK_FILTERS = [
   { label: "Jain", prompt: "show me jain food", icon: ShieldCheck },
 ];
 
+const CITIES: City[] = [
+  "Bengaluru",
+  "Mumbai",
+  "Delhi",
+  "Hyderabad",
+  "Chennai",
+  "Pune",
+];
+
+const DIET_OPTIONS: Array<{ value: Diet; label: string }> = [
+  { value: "veg", label: "Veg" },
+  { value: "nonveg", label: "Non-veg" },
+  { value: "egg", label: "Egg" },
+  { value: "jain", label: "Jain" },
+];
+
 export function PortalHero({
   profile,
   signedIn,
@@ -57,6 +73,8 @@ export function PortalHero({
   addingDishId,
   starterPrompts,
   onUpdateQty,
+  onCityChange,
+  onDietChange,
 }: {
   profile: UserProfile | null;
   signedIn: boolean;
@@ -72,6 +90,8 @@ export function PortalHero({
     text: string;
   }>;
   onUpdateQty?: (dishId: string, qty: number) => void;
+  onCityChange?: (city: City) => void;
+  onDietChange?: (diet: Diet) => void;
 }) {
   const [search, setSearch] = useState("");
   const [detailDish, setDetailDish] = useState<Dish | null>(null);
@@ -111,10 +131,22 @@ export function PortalHero({
 
         <div className="relative flex min-h-[340px] flex-col justify-end gap-5 p-5 sm:min-h-[380px] sm:p-8">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="glass-dark inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11.5px] font-bold text-white">
-              <MapPin className="h-3.5 w-3.5 text-saffron" />
-              Delivering to {city}
-            </span>
+            <label className="glass-dark inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11.5px] font-bold text-white">
+              <MapPin className="h-3.5 w-3.5 shrink-0 text-saffron" />
+              <span className="text-white/65">Delivering to</span>
+              <select
+                value={city}
+                onChange={(e) => onCityChange?.(e.target.value as City)}
+                aria-label="Change delivery city"
+                className="cursor-pointer bg-transparent font-bold text-white outline-none [&>option]:text-[#1b1713]"
+              >
+                {CITIES.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+            </label>
             <span className="glass-dark inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11.5px] font-semibold text-white/85">
               <Flame className="h-3.5 w-3.5 text-turmeric" />
               120 kitchens · 3,000 dishes
@@ -183,6 +215,32 @@ export function PortalHero({
                 {label}
               </button>
             ))}
+          </div>
+
+          {/* Eating preference works for guests too (in-memory guest profile). */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="mr-0.5 inline-flex items-center gap-1 text-[9.5px] font-extrabold uppercase tracking-[0.18em] text-white/55">
+              <Leaf className="h-3 w-3" />
+              Eating preference
+            </span>
+            {DIET_OPTIONS.map((option) => {
+              const active = (profile?.diet ?? "veg") === option.value;
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => onDietChange?.(option.value)}
+                  className={`press rounded-full px-2.5 py-1 text-[10.5px] font-bold transition-colors cursor-pointer ${
+                    active
+                      ? "bg-white text-[#1b1713] shadow-sm"
+                      : "glass-dark text-white/80 hover:text-white"
+                  }`}
+                >
+                  {option.label}
+                </button>
+              );
+            })}
           </div>
         </div>
       </section>

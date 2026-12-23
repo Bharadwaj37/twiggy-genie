@@ -8,6 +8,8 @@ import {
   Clock,
   History,
   Info,
+  Leaf,
+  MapPin,
   MessageSquare,
   Plus,
   ShoppingBag,
@@ -688,6 +690,24 @@ export default function App() {
     }
   };
 
+  const handleDietChange = async (diet: Diet) => {
+    try {
+      const res = await api.updateProfile({ diet });
+      if (signedIn) {
+        setMe((prev) => (prev ? { ...prev, profile: res.profile } : prev));
+      } else {
+        setGuestProfile(res.profile);
+      }
+      setCart(res.cart);
+      pushToast(
+        "success",
+        `Eating preference set to ${diet === "nonveg" ? "Non-Veg" : diet === "egg" ? "Eggetarian" : diet === "jain" ? "Jain" : "Vegetarian"}`
+      );
+    } catch (err) {
+      pushToast("error", err instanceof Error ? err.message : "Could not change preference");
+    }
+  };
+
   const handleSaveProfile = async (patch: {
     diet: Diet;
     allergens: Allergen[];
@@ -846,6 +866,39 @@ export default function App() {
             Browsing as <strong className="text-ink">guest</strong> — chats, cart and orders are{" "}
             <strong className="text-ink">not saved</strong>.
           </span>
+          <span className="flex items-center gap-1.5">
+            <label className="inline-flex items-center gap-1 rounded-full border border-line bg-surface px-2 py-0.5">
+              <MapPin className="h-3 w-3 text-saffron" />
+              <select
+                aria-label="Delivery city"
+                value={profile?.city ?? "Bengaluru"}
+                onChange={(e) => void handleCityChange(e.target.value as City)}
+                className="cursor-pointer bg-transparent text-[11px] font-bold text-ink outline-none"
+              >
+                {(["Bengaluru", "Mumbai", "Delhi", "Hyderabad", "Chennai", "Pune"] as City[]).map(
+                  (c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  )
+                )}
+              </select>
+            </label>
+            <label className="inline-flex items-center gap-1 rounded-full border border-line bg-surface px-2 py-0.5">
+              <Leaf className="h-3 w-3 text-basil" />
+              <select
+                aria-label="Eating preference"
+                value={profile?.diet ?? "veg"}
+                onChange={(e) => void handleDietChange(e.target.value as Diet)}
+                className="cursor-pointer bg-transparent text-[11px] font-bold text-ink outline-none"
+              >
+                <option value="veg">Veg</option>
+                <option value="nonveg">Non-veg</option>
+                <option value="egg">Egg</option>
+                <option value="jain">Jain</option>
+              </select>
+            </label>
+          </span>
           <button
             type="button"
             onClick={() => setAuthOpen(true)}
@@ -969,6 +1022,8 @@ export default function App() {
                     addingDishId={addingDishId}
                     starterPrompts={STARTER_PROMPTS}
                     onUpdateQty={handleUpdateQty}
+                    onCityChange={handleCityChange}
+                    onDietChange={handleDietChange}
                   />
                 </div>
               ) : (

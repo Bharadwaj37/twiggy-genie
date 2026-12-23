@@ -431,6 +431,25 @@ export function searchDishes(
     }
   }
 
+  // A dish-word query ("biryani") also matches restaurants of that cuisine, so
+  // a biryani restaurant's desserts could crowd out actual biryani dishes.
+  // When real dish-name matches exist, keep only those.
+  const qTokens = q ? q.split(/\s+/).filter(Boolean) : [];
+  const nameMatchesAll = (d: Dish) =>
+    qTokens.every((t) => d.name.toLowerCase().includes(t));
+  if (qTokens.length > 0) {
+    const exactSafe = safeMatches.filter(nameMatchesAll);
+    if (exactSafe.length > 0) {
+      safeMatches.length = 0;
+      safeMatches.push(...exactSafe);
+    }
+    const exactBlocked = blockedMatches.filter(nameMatchesAll);
+    if (exactBlocked.length > 0) {
+      blockedMatches.length = 0;
+      blockedMatches.push(...exactBlocked);
+    }
+  }
+
   const preferNonVeg =
     user.diet === "nonveg" && !params.veg_only && !params.jain_only;
 

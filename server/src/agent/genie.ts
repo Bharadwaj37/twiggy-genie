@@ -1290,6 +1290,22 @@ export async function runGenieAgent(
           (d.blocked_matches_count ? `, ${d.blocked_matches_count} filtered by safety` : "")
       );
 
+      // A dish word like "biryani" can also match restaurants of another
+      // cuisine, so retry across all cuisines before giving up.
+      if ((dishRes.data.dishes?.length ?? 0) === 0 && parsed.query && parsed.cuisine) {
+        const tryArgs: Record<string, unknown> = { ...searchArgs };
+        delete tryArgs.cuisine;
+        dishRes = await callMcp<{
+          dishes: Dish[];
+          total_safe_matches: number;
+          blocked_matches_count: number;
+        }>(
+          "search_dishes",
+          tryArgs,
+          (d) => `Retried "${parsed.query}" across all cuisines: ${d.total_safe_matches ?? 0} match(es)`
+        );
+      }
+
       // Graceful relaxation if exact phrase too narrow (e.g., "paneer biryani" -> try first/last keyword across all cuisines)
       if ((dishRes.data.dishes?.length ?? 0) === 0 && parsed.query?.includes(" ")) {
         const parts = parsed.query.split(" ").filter(Boolean);
@@ -1339,7 +1355,7 @@ export async function runGenieAgent(
         queryTokens.length > 0 &&
         queryTokens.every((t) => d.name.toLowerCase().includes(t));
       let exactElsewhere: Dish[] = [];
-      if (queryTokens.length > 1 && !dishes.some(isExactName)) {
+      if (queryTokens.length > 0 && !dishes.some(isExactName)) {
         const homeCity = parsed.city ?? activeProfile.city;
         for (const { city: otherCity } of CITY_MENTIONS) {
           if (otherCity === homeCity) continue;
