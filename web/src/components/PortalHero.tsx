@@ -1,5 +1,6 @@
 import { Flame, ShieldCheck, Sparkles, UtensilsCrossed } from "lucide-react";
 import type { Dish, UserProfile } from "../types";
+import { DeliveryChargesInfo } from "./DeliveryChargesInfo";
 import { DishCard } from "./DishCard";
 
 const CUISINE_CHIPS = [
@@ -117,6 +118,8 @@ export function PortalHero({
           ))}
         </div>
       </div>
+
+      <DeliveryChargesInfo className="shadow-xs" />
 
       {/* Starter prompt cards with 3D lift */}
       <div>

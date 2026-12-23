@@ -114,6 +114,31 @@ export function ConfirmationCard({
               {quote.pricing.delivery_fee === 0 ? "FREE" : `₹${quote.pricing.delivery_fee}`}
             </span>
           </div>
+          {quote.restaurants && quote.restaurants.length > 0 && (
+            <div className="space-y-0.5 rounded-lg bg-[#FAF8F5] px-2 py-1.5 text-[11px] text-[#57534E]">
+              {quote.restaurants.map((group) => (
+                <div
+                  key={group.restaurant_id}
+                  className="flex items-center justify-between gap-2"
+                >
+                  <span className="truncate">
+                    {group.restaurant_name}
+                    {group.interstate
+                      ? ` (${group.restaurant_city} → ${quote.delivery_address.city}, interstate)`
+                      : ""}
+                  </span>
+                  <span className={group.interstate ? "shrink-0 font-semibold text-amber-800" : "shrink-0 font-semibold"}>
+                    {group.delivery_fee === 0 ? "FREE (₹500+)" : `₹${group.delivery_fee}`}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+          <p className="text-[10.5px] leading-relaxed text-[#78716C]">
+            Same city: ₹29 per restaurant, FREE when that restaurant&apos;s items
+            total ₹500+. Other state: ₹1.5/km (min ₹99), never waived by the ₹500
+            rule. Delivery is summed per restaurant; GST 5% on food.
+          </p>
           <div className="flex justify-between">
             <span>GST (5%)</span>
             <span>₹{quote.pricing.gst}</span>

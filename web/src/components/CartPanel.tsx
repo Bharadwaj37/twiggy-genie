@@ -16,6 +16,7 @@ import {
   XCircle,
 } from "lucide-react";
 import type { CartView, Order, OrderStatus } from "../types";
+import { DeliveryChargesInfo } from "./DeliveryChargesInfo";
 
 function formatEta(minutes: number | null): string {
   if (minutes === null) return "—";
@@ -221,17 +222,17 @@ export function CartPanel({
                   </div>
                 ))}
 
-                {/* Free delivery nudge (local restaurants only) */}
+                {/* Free delivery nudge (local restaurants only, per restaurant) */}
                 {cart.pricing.amount_for_free_delivery > 0 ? (
                   <div className="rounded-xl bg-[#FFF5EE] px-3 py-2 text-[11.5px] text-[#C23B00]">
-                    Add <strong>₹{cart.pricing.amount_for_free_delivery}</strong> more for{" "}
-                    <strong>free local delivery</strong>!
+                    Add <strong>₹{cart.pricing.amount_for_free_delivery}</strong> more at a
+                    restaurant for <strong>free local delivery</strong> (₹500+ per
+                    restaurant, not the whole cart).
                   </div>
-                ) : (cart.pricing.interstate_delivery_fee ?? 0) === 0 &&
-                  (cart.pricing.standard_delivery_fee ?? 0) === 0 ? (
+                ) : cart.pricing.subtotal > 0 && cart.pricing.delivery_fee === 0 ? (
                   <div className="flex items-center gap-1.5 rounded-xl bg-emerald-50 px-3 py-2 text-[11.5px] font-semibold text-emerald-700">
                     <CheckCircle2 className="h-3.5 w-3.5" />
-                    Free delivery unlocked!
+                    Free local delivery unlocked (₹500+ at this restaurant)!
                   </div>
                 ) : null}
 
@@ -240,6 +241,9 @@ export function CartPanel({
                   <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
                   All items passed diet & allergen checks
                 </div>
+
+                {/* Delivery charges explained */}
+                <DeliveryChargesInfo defaultOpen className="bg-white/75" />
               </div>
 
               {/* Footer billing + checkout */}
@@ -262,12 +266,43 @@ export function CartPanel({
                     {cart.pricing.delivery_fee === 0 ? "FREE" : `₹${cart.pricing.delivery_fee}`}
                   </span>
                 </div>
-                {(cart.pricing.interstate_delivery_fee ?? 0) > 0 && (
-                  <div className="flex justify-between text-[11px] text-amber-800">
-                    <span>
-                      ↳ includes interstate charge ({cart.pricing.interstate_km ?? 0} km)
-                    </span>
-                    <span>₹{cart.pricing.interstate_delivery_fee}</span>
+                {cart.restaurants.length > 0 && (
+                  <div className="space-y-0.5 rounded-lg border border-[#F0ECE6] bg-white/70 px-2.5 py-1.5 text-[10.5px] text-[#57534E]">
+                    {cart.restaurants.map((group) => (
+                      <div
+                        key={group.restaurant_id}
+                        className="flex items-center justify-between gap-2"
+                      >
+                        <span className="truncate">
+                          {group.restaurant_name}
+                          <span className="text-[#A8A29E]"> · {group.restaurant_city}</span>
+                          {group.interstate && (
+                            <span className="font-semibold text-amber-700">
+                              {" "}
+                              → {cart.delivery_address?.city ?? "you"}
+                            </span>
+                          )}
+                        </span>
+                        <span
+                          className={`shrink-0 font-semibold ${
+                            group.delivery_fee === 0
+                              ? "text-emerald-700"
+                              : group.interstate
+                              ? "text-amber-800"
+                              : ""
+                          }`}
+                        >
+                          {group.delivery_fee === 0
+                            ? "FREE"
+                            : `₹${group.delivery_fee}`}
+                        </span>
+                      </div>
+                    ))}
+                    <p className="pt-0.5 text-[10px] leading-snug text-[#78716C]">
+                      Same city: ₹29 per restaurant, FREE when that restaurant&apos;s
+                      items total ₹500+. Other state: ₹1.5/km (min ₹99), never waived.
+                      Delivery is summed per restaurant. GST 5% extra.
+                    </p>
                   </div>
                 )}
                 <div className="flex justify-between text-[12px] text-[#57534E]">

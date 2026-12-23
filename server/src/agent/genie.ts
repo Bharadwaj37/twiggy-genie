@@ -4,6 +4,8 @@ import {
   FREE_DELIVERY_THRESHOLD,
   GST_RATE,
   HIGH_VALUE_THRESHOLD,
+  INTERSTATE_MIN_FEE,
+  INTERSTATE_RATE_PER_KM,
 } from "../lib/commerce.js";
 import { getLlmMode } from "../lib/config.js";
 import { store } from "../lib/store.js";
@@ -558,6 +560,15 @@ export async function runGenieAgent(
     ) &&
     !/\b(order|buy|add\s+to\s+cart|checkout|deliver|under\s*₹?\d+)\b/i.test(userMessage);
 
+  // Delivery-charge policy questions (answered authoritatively without an LLM
+  // so the fees, thresholds and interstate warning are never misstated).
+  const isDeliveryPolicyQuestion =
+    /\b(?:delivery|shipping|deliver(?:y|ed)?)\b/i.test(userMessage) &&
+    /\b(?:charge|charges|fee|fees|cost|costs|price|pricing|policy|rules|work|works|how\s+(?:does|do|is)|free|threshold|interstate|different\s+(?:state|city)|other\s+(?:state|city)|another\s+(?:state|city))\b/i.test(
+      userMessage
+    ) &&
+    !/\b(?:order|checkout|cart|proceed|add\s+to)\b/i.test(userMessage);
+
   // Off-topic / non-food guard
   const hasFoodSignal =
     Boolean(parsed.query || parsed.cuisine || parsed.restaurant_ref || parsed.max_price || parsed.max_eta_minutes || parsed.jain_only || parsed.veg_only || parsed.exclude_allergens.length > 0) ||
@@ -667,6 +678,13 @@ export async function runGenieAgent(
   } else if (isOffTopic) {
     flags.asked_clarifying_question = true;
     reply = `I am **Twiggy Genie**, a food assistant AI — please ask me only about **food, dishes, nutrition, restaurants, or your orders**!`;
+  } else if (isDeliveryPolicyQuestion) {
+    reply =
+      `**Delivery charges — how it works**\n\n` +
+      `• **Same city / state** (delivering in **${activeProfile.city}**): **₹${DELIVERY_FEE_STANDARD}** per restaurant. **FREE** when that restaurant's items total **₹${FREE_DELIVERY_THRESHOLD} or more**.\n` +
+      `• **Different state (interstate)**: distance-based **₹${INTERSTATE_RATE_PER_KM}/km** (minimum **₹${INTERSTATE_MIN_FEE}**) per restaurant, based on road distance from the restaurant to your delivery address. The ₹${FREE_DELIVERY_THRESHOLD} free-delivery rule does **not** apply, and **food taste and hotness will be reduced** in transit — you'll need to confirm **"I proceed"**.\n` +
+      `• **Multiple restaurants in one cart**: delivery is calculated separately for each restaurant and added together. The ₹${FREE_DELIVERY_THRESHOLD} waiver applies per restaurant, not to the whole cart.\n` +
+      `• **GST**: 5% on the food subtotal.`;
   } else if (isFoodInfoQuestion) {
     reply = await answerFoodInformation(userMessage, activeProfile);
     if (parsed.query || parsed.cuisine) {

@@ -328,10 +328,10 @@ describe("Real account authentication", () => {
       cMulti.items.find((i) => i.dish_id === d2.id)?.quantity,
       2
     );
-    // Each local restaurant group is charged delivery when its subtotal is below ₹499.
+    // Each local restaurant group is charged ₹29 delivery when its subtotal is below ₹500.
     const firstGroupSubtotal = d1.price * 2 + d2.price * 2;
     const expectedLocalDelivery =
-      (firstGroupSubtotal >= 499 ? 0 : 29) + (otherLocalDish.price >= 499 ? 0 : 29);
+      (firstGroupSubtotal >= 500 ? 0 : 29) + (otherLocalDish.price >= 500 ? 0 : 29);
     assert.equal(cMulti.pricing.delivery_fee, expectedLocalDelivery);
 
     // Quantities above the old 50 cap are allowed (no arbitrary cap).
@@ -343,6 +343,83 @@ describe("Real account authentication", () => {
     assert.equal(big.status, 200);
     const cBig = big.json.cart as CartBody;
     assert.equal(cBig.items.find((i) => i.dish_id === d1.id)?.quantity, 62);
+  });
+
+  it("waives local delivery at ₹500 per restaurant (not on the whole cart total)", async () => {
+    const guestHeaders = {
+      "Content-Type": "application/json",
+      "x-guest-id": "guest_test_free_delivery",
+    };
+    await request("/api/cart", { method: "DELETE", headers: guestHeaders });
+
+    type FreeDeliveryCart = {
+      pricing: {
+        subtotal: number;
+        delivery_fee: number;
+        free_delivery_threshold: number;
+        amount_for_free_delivery: number;
+      };
+    };
+
+    const d1 = store.dishMap.get("D0001")!; // ₹343 at R001, Bengaluru
+    assert.ok(d1.price < 500, "D0001 should be below the free-delivery threshold");
+
+    // ₹343 at one restaurant → ₹29 delivery, ₹157 more needed for free delivery.
+    const below = await request("/api/cart/items", {
+      method: "POST",
+      headers: guestHeaders,
+      body: JSON.stringify({ dish_id: d1.id, quantity: 1 }),
+    });
+    const cBelow = below.json.cart as FreeDeliveryCart;
+    assert.equal(cBelow.pricing.free_delivery_threshold, 500);
+    assert.equal(cBelow.pricing.delivery_fee, 29);
+    assert.equal(cBelow.pricing.amount_for_free_delivery, 500 - d1.price);
+
+    // Same restaurant reaches ₹686 (≥ ₹500) → delivery is FREE.
+    const above = await request("/api/cart/items", {
+      method: "POST",
+      headers: guestHeaders,
+      body: JSON.stringify({ dish_id: d1.id, quantity: 1 }),
+    });
+    const cAbove = above.json.cart as FreeDeliveryCart;
+    assert.ok(cAbove.pricing.subtotal >= 500);
+    assert.equal(cAbove.pricing.delivery_fee, 0);
+    assert.equal(cAbove.pricing.amount_for_free_delivery, 0);
+
+    // Two restaurants each under ₹500: whole-cart subtotal is above ₹500, but
+    // each restaurant is still charged ₹29 because the waiver is per restaurant.
+    await request("/api/cart", { method: "DELETE", headers: guestHeaders });
+    const otherDish = store.dishes.find((d) => {
+      const r = store.restaurantMap.get(d.restaurant_id);
+      return (
+        r &&
+        r.city === "Bengaluru" &&
+        r.is_open &&
+        d.restaurant_id !== d1.restaurant_id &&
+        d.veg_type === "veg" &&
+        d.allergens.length === 0 &&
+        d.price < 500 &&
+        d1.price + d.price >= 500
+      );
+    });
+    assert.ok(otherDish, "Need a second Bengaluru restaurant dish under ₹500");
+    await request("/api/cart/items", {
+      method: "POST",
+      headers: guestHeaders,
+      body: JSON.stringify({ dish_id: d1.id, quantity: 1 }),
+    });
+    const mixed = await request("/api/cart/items", {
+      method: "POST",
+      headers: guestHeaders,
+      body: JSON.stringify({ dish_id: otherDish.id, quantity: 1 }),
+    });
+    const cMixed = mixed.json.cart as FreeDeliveryCart;
+    assert.ok(cMixed.pricing.subtotal >= 500);
+    assert.equal(cMixed.pricing.delivery_fee, 58);
+    assert.equal(
+      cMixed.pricing.amount_for_free_delivery,
+      Math.min(500 - d1.price, 500 - otherDish.price)
+    );
   });
 
   it("charges distance-based interstate delivery and requires explicit 'I proceed' confirmation", async () => {
@@ -443,7 +520,7 @@ describe("Real account authentication", () => {
     });
     assert.equal(bulkLocal.status, 200);
     const cBulk = bulkLocal.json.cart as InterstateCart;
-    assert.ok(cBulk.pricing.subtotal >= 499);
+    assert.ok(cBulk.pricing.subtotal >= 500);
     assert.equal(cBulk.pricing.standard_delivery_fee, 0);
     assert.equal(cBulk.pricing.interstate_delivery_fee, expectedFee);
     assert.equal(cBulk.pricing.delivery_fee, expectedFee);

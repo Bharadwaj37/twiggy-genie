@@ -30,7 +30,7 @@ import type {
 } from "./types.js";
 
 export const HIGH_VALUE_THRESHOLD = 2000;
-export const FREE_DELIVERY_THRESHOLD = 499;
+export const FREE_DELIVERY_THRESHOLD = 500;
 export const DELIVERY_FEE_STANDARD = 29;
 export const GST_RATE = 0.05;
 /** Interstate courier charge: ₹1.5 per road-km, with a ₹99 minimum. */
@@ -584,8 +584,16 @@ export function getCartView(user: UserProfile): CartView {
     gst,
     total: subtotal + deliveryFee + gst,
     free_delivery_threshold: FREE_DELIVERY_THRESHOLD,
-    amount_for_free_delivery:
-      standardDeliveryFee > 0 ? Math.max(0, FREE_DELIVERY_THRESHOLD - subtotal) : 0,
+    // Free delivery is decided per restaurant: show how much more is needed at
+    // the nearest local restaurant still below the threshold.
+    amount_for_free_delivery: (() => {
+      const below = restaurants.filter(
+        (g) => !g.interstate && g.subtotal < FREE_DELIVERY_THRESHOLD
+      );
+      return below.length > 0
+        ? Math.min(...below.map((g) => FREE_DELIVERY_THRESHOLD - g.subtotal))
+        : 0;
+    })(),
   };
 
   const primary = restaurants.length === 1 ? restaurants[0] : null;

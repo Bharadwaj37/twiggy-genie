@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, Clock, Search, ShieldAlert, Star, Store, Truck, X } from "lucide-react";
 import { api } from "../lib/api";
 import type { City, Dish, Restaurant } from "../types";
+import { DeliveryChargesInfo } from "./DeliveryChargesInfo";
 import { DishCard } from "./DishCard";
 
 const BROWSE_CITIES: City[] = [
@@ -158,6 +159,7 @@ export function CatalogueModal({
                 </span>
               )}
             </div>
+            <DeliveryChargesInfo />
           </div>
         )}
 
