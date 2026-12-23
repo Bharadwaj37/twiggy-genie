@@ -568,7 +568,9 @@ class TwiggyStore {
     const idx = Math.floor(Math.random() * RIDER_NAMES.length);
     return {
       name: RIDER_NAMES[idx],
-      phone: `+91 98${Math.floor(10000000 + Math.random() * 89999999)}`,
+      // Fixed demo placeholder — never generate a real-looking phone number that
+      // could belong to an actual person. Riders are simulated; contact stays in-app.
+      phone: "+91 00000 00000",
     };
   }
 

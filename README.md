@@ -46,6 +46,7 @@
 - **Hard Server-Side Confirmation Gate**: `place_order` rejects calls without a valid, unexpired, single-use **HMAC `confirmation_token`** issued by `prepare_order` plus `user_confirmed: true`. Orders over **₹2,000** additionally require `high_value_confirmed: true`. Carts containing any interstate item additionally require `interstate_confirmed: true` (explicit “I proceed”).
 - **Delivery Charges**: Same-state (local) orders cost **₹29 per restaurant** and are **FREE** when that restaurant's items total **₹500 or more**. Interstate (different state) orders cost **max(₹99, round(road_km × ₹1.5))** per restaurant and are never waived by the ₹500 rule; they show a taste/hotness warning and require explicit “I proceed” confirmation. Multi-restaurant carts sum delivery per restaurant, and GST is 5% on the food subtotal. The breakdown is shown on the home page, catalogue, cart and confirmation card, and Genie answers delivery-charge questions directly.
 - **Idempotency Keys**: Replaying `place_order` with the same `idempotency_key` returns the original order instead of double-charging.
+- **Simulated Rider Contact**: Delivery riders are simulated and never carry a real phone number — the contact shown is a fixed demo placeholder (`+91 00000 00000`), not a randomly generated real-looking mobile number.
 - **Diet & Allergen Enforcement**: Checked inside the shared commerce layer (`server/src/lib/commerce.ts`) for both REST and MCP tools — blocking unsafe items and suggesting safe alternatives automatically.
 
 ---

@@ -426,8 +426,12 @@ export function CartPanel({
                           {ord.rider_name}
                         </span>
                       </div>
-                      <span className="font-mono text-[10.5px] text-[#78716C]">
-                        {ord.rider_phone}
+                      <span
+                        className="text-right text-[10.5px] leading-tight text-[#78716C]"
+                        title="Simulated rider — demo contact only, no real phone number is shared"
+                      >
+                        Demo contact
+                        <span className="block font-mono">+91 00000 00000</span>
                       </span>
                     </div>
                   )}
