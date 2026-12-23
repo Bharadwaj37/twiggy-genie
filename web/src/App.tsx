@@ -27,7 +27,13 @@ import { Header } from "./components/Header";
 import { MarkdownLite } from "./components/MarkdownLite";
 import { PortalHero } from "./components/PortalHero";
 import { ProfileModal } from "./components/ProfileModal";
-import { api, streamChat, type AuthConfig, type AuthMeResponse } from "./lib/api";
+import {
+  api,
+  ApiError,
+  streamChat,
+  type AuthConfig,
+  type AuthMeResponse,
+} from "./lib/api";
 import type {
   Allergen,
   CartView,
@@ -36,6 +42,7 @@ import type {
   ConfirmationQuote,
   Diet,
   Dish,
+  InterstateChargeInfo,
   Order,
   Restaurant,
   ToolTrace,
@@ -146,7 +153,11 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [addingDishId, setAddingDishId] = useState<string | null>(null);
   const [confirmingMsgId, setConfirmingMsgId] = useState<string | null>(null);
-  const [switchConfirmDish, setSwitchConfirmDish] = useState<Dish | null>(null);
+  const [pendingInterstate, setPendingInterstate] = useState<{
+    dish: Dish;
+    info: InterstateChargeInfo | null;
+    message: string;
+  } | null>(null);
 
   const [rightTab, setRightTab] = useState<"cart" | "orders">("cart");
   const [mobilePanelOpen, setMobilePanelOpen] = useState(false);
@@ -278,16 +289,15 @@ export default function App() {
 
   // Escape closes the topmost overlay and returns focus to the trigger.
   useEffect(() => {
-    if (!mobilePanelOpen && !modal && !switchConfirmDish) return;
+    if (!mobilePanelOpen && !modal) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
-      if (switchConfirmDish) setSwitchConfirmDish(null);
-      else if (modal) setModal(null);
+      if (modal) setModal(null);
       else closeMobilePanel();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [mobilePanelOpen, modal, switchConfirmDish, closeMobilePanel]);
+  }, [mobilePanelOpen, modal, closeMobilePanel]);
 
   // Keep the composer usable for multi-line prompts without manual resizing.
   useLayoutEffect(() => {
@@ -459,32 +469,49 @@ export default function App() {
     }
   };
 
-  const handleAddDish = async (dish: Dish, allowSwitchRestaurant = false) => {
-    if (
-      !allowSwitchRestaurant &&
-      cart &&
-      cart.items.length > 0 &&
-      cart.restaurant_id &&
-      cart.restaurant_id !== dish.restaurant_id
-    ) {
-      setSwitchConfirmDish(dish);
-      return;
-    }
-
+  const handleAddDish = async (dish: Dish) => {
     setAddingDishId(dish.id);
     try {
-      const res = await api.addToCart(dish.id, 1, allowSwitchRestaurant);
+      // Unlimited multi-restaurant cart: every selection is added (same dish stacks qty).
+      const res = await api.addToCart(dish.id, 1);
       setCart(res.cart);
       setRightTab("cart");
-      const updatedQty =
-        res.cart.items.find((i) => i.dish_id === dish.id)?.quantity ?? 1;
       pushToast(
         "success",
-        allowSwitchRestaurant
-          ? `Switched to ${dish.restaurant_name} and added ${dish.name}`
-          : updatedQty > 1
-          ? `Added another ${dish.name} (qty ${updatedQty})`
-          : `Added ${dish.name} (₹${dish.price}) to cart`
+        res.cart.is_multi_restaurant
+          ? `Added ${dish.name} (₹${dish.price}) · ${res.cart.restaurants.length} restaurants in cart`
+          : `Added ${dish.name} (₹${dish.price}) · ${res.cart.item_count} item${res.cart.item_count === 1 ? "" : "s"} in cart`
+      );
+    } catch (err) {
+      if (err instanceof ApiError && err.data.error_code === "INTERSTATE_CONFIRM_REQUIRED") {
+        setPendingInterstate({
+          dish,
+          info: (err.data.interstate as InterstateChargeInfo | undefined) ?? null,
+          message: err.message,
+        });
+      } else {
+        pushToast(
+          "error",
+          err instanceof Error ? err.message : "Could not add dish"
+        );
+      }
+    } finally {
+      setAddingDishId(null);
+    }
+  };
+
+  const handleConfirmInterstateAdd = async () => {
+    if (!pendingInterstate) return;
+    const { dish } = pendingInterstate;
+    setAddingDishId(dish.id);
+    try {
+      const res = await api.addToCart(dish.id, 1, { interstate_confirmed: true });
+      setCart(res.cart);
+      setPendingInterstate(null);
+      setRightTab("cart");
+      pushToast(
+        "success",
+        `Added ${dish.name} — interstate delivery charge applies; taste & hotness may be reduced`
       );
     } catch (err) {
       pushToast(
@@ -493,7 +520,6 @@ export default function App() {
       );
     } finally {
       setAddingDishId(null);
-      setSwitchConfirmDish(null);
     }
   };
 
@@ -527,7 +553,8 @@ export default function App() {
   const handleConfirmOrder = async (
     msgId: string,
     quote: ConfirmationQuote,
-    highValueConfirmed: boolean
+    highValueConfirmed: boolean,
+    interstateConfirmed: boolean
   ) => {
     setConfirmingMsgId(msgId);
     try {
@@ -535,6 +562,7 @@ export default function App() {
         confirmation_token: quote.confirmation_token,
         user_confirmed: true,
         high_value_confirmed: highValueConfirmed,
+        interstate_confirmed: interstateConfirmed,
         idempotency_key: `ui-${quote.cart_hash}`,
       });
       setMessages((prev) =>
@@ -1111,8 +1139,8 @@ export default function App() {
                               quote={msg.confirmation_quote}
                               status={msg.quote_status ?? "pending"}
                               submitting={confirmingMsgId === msg.id}
-                              onConfirm={(q, hv) =>
-                                void handleConfirmOrder(msg.id, q, hv)
+                              onConfirm={(q, hv, interstate) =>
+                                void handleConfirmOrder(msg.id, q, hv, interstate)
                               }
                               onCancel={() => handleCancelQuote(msg.id)}
                             />
@@ -1268,6 +1296,98 @@ export default function App() {
         )}
       </div>
 
+      {/* Interstate add-to-cart confirmation */}
+      {pendingInterstate && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-xs"
+          onClick={() => setPendingInterstate(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Interstate delivery confirmation"
+            className="w-full max-w-md overflow-hidden rounded-3xl border border-amber-300 bg-white shadow-2xl animate-pop"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="flex items-center gap-2 bg-amber-100 px-5 py-3.5 text-amber-950">
+              <AlertTriangle className="h-5 w-5 shrink-0 text-amber-600" />
+              <h2 className="text-[15px] font-extrabold">
+                Interstate delivery warning
+              </h2>
+            </div>
+            <div className="space-y-3 p-5">
+              <div className="flex items-start gap-3 rounded-2xl border border-[#F0ECE6] bg-[#FAF8F5] p-3">
+                <div className="min-w-0">
+                  <p className="text-[13.5px] font-extrabold text-[#141413]">
+                    {pendingInterstate.dish.name}
+                  </p>
+                  <p className="text-[11.5px] text-[#78716C]">
+                    {pendingInterstate.dish.restaurant_name} ·{" "}
+                    {pendingInterstate.dish.restaurant_city} · ₹
+                    {pendingInterstate.dish.price}
+                  </p>
+                </div>
+              </div>
+              <div className="rounded-2xl border border-amber-300 bg-amber-50 p-3 text-[12.5px] leading-relaxed text-amber-900">
+                {pendingInterstate.info ? (
+                  <>
+                    <p>
+                      <strong>
+                        {pendingInterstate.info.from_city},{" "}
+                        {pendingInterstate.info.from_state}
+                      </strong>{" "}
+                      → <strong>
+                        {pendingInterstate.info.to_city},{" "}
+                        {pendingInterstate.info.to_state}
+                      </strong>
+                      : about{" "}
+                      <strong>
+                        {Math.round(pendingInterstate.info.distance_km)} km
+                      </strong>
+                      .
+                    </p>
+                    <p className="mt-1.5">
+                      Distance-based delivery charge:{" "}
+                      <strong>
+                        ₹{pendingInterstate.info.delivery_fee}
+                      </strong>{" "}
+                      (₹{pendingInterstate.info.rate_per_km}/km, minimum ₹
+                      {pendingInterstate.info.min_fee}).
+                    </p>
+                    <p className="mt-1.5 font-semibold">
+                      Food taste and hotness will be reduced during interstate
+                      transit.
+                    </p>
+                  </>
+                ) : (
+                  <p>{pendingInterstate.message}</p>
+                )}
+              </div>
+              <div className="flex items-center gap-2 pt-1">
+                <button
+                  type="button"
+                  disabled={addingDishId === pendingInterstate.dish.id}
+                  onClick={() => void handleConfirmInterstateAdd()}
+                  className="flex-1 rounded-xl bg-[#FF5200] px-4 py-2.5 text-[13.5px] font-bold text-white shadow-sm hover:bg-[#E04300] disabled:opacity-50 cursor-pointer"
+                >
+                  {addingDishId === pendingInterstate.dish.id
+                    ? "Adding..."
+                    : "I proceed"}
+                </button>
+                <button
+                  type="button"
+                  disabled={addingDishId === pendingInterstate.dish.id}
+                  onClick={() => setPendingInterstate(null)}
+                  className="rounded-xl border border-[#E7E2D9] bg-white px-4 py-2.5 text-[13px] font-semibold text-[#57534E] hover:bg-[#F5F2EC] cursor-pointer"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Modals */}
       {modal === "connect" && <ConnectModal onClose={() => setModal(null)} />}
       {modal === "profile" && me && profile && (
@@ -1287,50 +1407,6 @@ export default function App() {
           onAddDish={(d) => void handleAddDish(d)}
           onClose={() => setModal(null)}
         />
-      )}
-
-      {/* Restaurant switch confirmation modal */}
-      {switchConfirmDish && cart && (
-        <div
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/45 p-4 backdrop-blur-xs"
-          onClick={() => setSwitchConfirmDish(null)}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label="Switch restaurant"
-            className="w-full max-w-sm rounded-3xl border border-[#E7E2D9] bg-white p-5 shadow-2xl animate-pop"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h3 className="text-[16px] font-extrabold text-[#141413]">
-              Replace cart item{cart.item_count > 1 ? "s" : ""}?
-            </h3>
-            <p className="mt-2 text-[13px] leading-relaxed text-[#57534E]">
-              Your cart currently has{" "}
-              <strong>{cart.item_count} item{cart.item_count > 1 ? "s" : ""}</strong> from{" "}
-              <strong>{cart.restaurant_name}</strong>. Do you want to clear it and start a new
-              cart from <strong>{switchConfirmDish.restaurant_name}</strong> with{" "}
-              <strong>{switchConfirmDish.name}</strong>?
-            </p>
-            <div className="mt-5 flex items-center justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setSwitchConfirmDish(null)}
-                className="rounded-xl border border-[#E7E2D9] px-4 py-2 text-[12.5px] font-bold text-[#57534E] hover:bg-[#FAF8F5] cursor-pointer"
-              >
-                Keep current cart
-              </button>
-              <button
-                type="button"
-                disabled={addingDishId === switchConfirmDish.id}
-                onClick={() => void handleAddDish(switchConfirmDish, true)}
-                className="rounded-xl bg-[#FF5200] px-4 py-2 text-[12.5px] font-bold text-white hover:bg-[#E04300] disabled:opacity-50 cursor-pointer"
-              >
-                Yes, switch
-              </button>
-            </div>
-          </div>
-        </div>
       )}
 
       {/* Toasts */}

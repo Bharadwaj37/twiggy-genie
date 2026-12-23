@@ -36,6 +36,37 @@ const CITIES: City[] = [
   "Pune",
 ];
 
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const EMAIL_DOMAIN_TYPOS: Record<string, string> = {
+  "gmial.com": "gmail.com",
+  "gmail.con": "gmail.com",
+  "gmail.co": "gmail.com",
+  "gmail.cm": "gmail.com",
+  "gnail.com": "gmail.com",
+  "gmaill.com": "gmail.com",
+  "gamil.com": "gmail.com",
+  "gmal.com": "gmail.com",
+  "yaho.com": "yahoo.com",
+  "yahoo.co": "yahoo.com",
+  "outlok.com": "outlook.com",
+  "hotmial.com": "hotmail.com",
+  "redifmail.com": "rediffmail.com",
+};
+
+function validateEmail(raw: string): string | null {
+  const value = raw.trim();
+  if (!value) return "Please enter your email address.";
+  if (!EMAIL_RE.test(value)) {
+    return "Please enter a valid email address (for example, name@gmail.com). Check for typos, spaces or a missing @.";
+  }
+  const [local, domain] = value.toLowerCase().split("@");
+  const fixed = EMAIL_DOMAIN_TYPOS[domain];
+  if (fixed) {
+    return `That email address looks misspelled. Did you mean ${local}@${fixed}?`;
+  }
+  return null;
+}
+
 function GoogleMark() {
   return (
     <svg viewBox="0 0 24 24" className="h-4 w-4" aria-hidden="true">
@@ -124,10 +155,31 @@ export function AuthScreen({
     setError(null);
     setNotice(null);
     setDevLink(null);
+
+    if (view !== "reset" && view !== "verify") {
+      const emailError = validateEmail(email);
+      if (emailError) {
+        setError(emailError);
+        return;
+      }
+    }
+    if (view === "signup" && name.trim().length < 2) {
+      setError("Please enter your full name (at least 2 characters).");
+      return;
+    }
+    if (view === "signin" && !password) {
+      setError("Please enter your password.");
+      return;
+    }
+    if ((view === "signup" || view === "reset") && password.length < 8) {
+      setError("Password must be at least 8 characters long.");
+      return;
+    }
+
     setBusy(true);
     try {
       if (view === "signin") {
-        const me = await api.login({ email, password });
+        const me = await api.login({ email: email.trim(), password });
         onSignedIn(me);
       } else if (view === "signup") {
         const me = await api.register({
@@ -306,9 +358,9 @@ export function AuthScreen({
               {devLink && (
                 <a
                   href={devLink}
-                  className="mt-1.5 inline-block break-all text-[11.5px] font-bold text-[#FF5200] underline"
+                  className="mt-2 inline-block rounded-lg bg-[#FF5200] px-3 py-1.5 text-[11.5px] font-bold text-white hover:bg-[#E04300]"
                 >
-                  Open local link
+                  {view === "forgot" ? "Open reset link" : "Verify my email"}
                 </a>
               )}
             </div>
@@ -330,11 +382,19 @@ export function AuthScreen({
             </>
           )}
 
+          {view === "forgot" && !authConfig.email_enabled && (
+            <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-[11.5px] font-medium leading-relaxed text-amber-900">
+              Real email delivery is not configured on this server yet. Local
+              mode shows a reset link right here after you submit; in production
+              add Gmail app-password or Resend settings to send real emails.
+            </div>
+          )}
+
           {(view === "signin" ||
             view === "signup" ||
             view === "forgot" ||
             view === "reset") && (
-            <form onSubmit={submit} className="space-y-3.5">
+            <form onSubmit={submit} noValidate className="space-y-3.5">
               {view === "signup" && (
                 <div>
                   <label className="text-[11px] font-bold uppercase tracking-wide text-[#78716C]">

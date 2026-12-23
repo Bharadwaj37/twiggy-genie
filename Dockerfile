@@ -3,7 +3,7 @@ FROM node:22-alpine AS builder
 WORKDIR /app
 
 # Copy workspace manifests
-COPY package.json ./
+COPY package.json package-lock.json ./
 COPY server/package.json ./server/package.json
 COPY web/package.json ./web/package.json
 
@@ -24,7 +24,7 @@ WORKDIR /app
 ENV NODE_ENV=production
 ENV PORT=3000
 
-COPY package.json ./
+COPY package.json package-lock.json ./
 COPY server/package.json ./server/package.json
 COPY web/package.json ./web/package.json
 

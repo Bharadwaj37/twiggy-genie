@@ -6,6 +6,7 @@ import {
   Lock,
   MapPin,
   ShieldCheck,
+  Truck,
   X,
 } from "lucide-react";
 import type { ConfirmationQuote } from "../types";
@@ -19,11 +20,18 @@ export function ConfirmationCard({
 }: {
   quote: ConfirmationQuote;
   status: "pending" | "confirmed" | "cancelled";
-  onConfirm: (quote: ConfirmationQuote, highValueConfirmed: boolean) => void;
+  onConfirm: (
+    quote: ConfirmationQuote,
+    highValueConfirmed: boolean,
+    interstateConfirmed: boolean
+  ) => void;
   onCancel: () => void;
   submitting?: boolean;
 }) {
   const [highValueChecked, setHighValueChecked] = useState(false);
+  const [interstateChecked, setInterstateChecked] = useState(false);
+  const isInterstate = Boolean(quote.requires_interstate_confirm || quote.interstate);
+  const multiRestaurant = (quote.restaurant_ids?.length ?? 0) > 1;
   const safetyChecks = quote.safety_checks.filter(
     (check) => !check.startsWith("HIGH VALUE") && !check.startsWith("Budget")
   );
@@ -46,7 +54,9 @@ export function ConfirmationCard({
     );
   }
 
-  const canConfirm = !quote.requires_high_value_confirm || highValueChecked;
+  const canConfirm =
+    (!quote.requires_high_value_confirm || highValueChecked) &&
+    (!isInterstate || interstateChecked);
 
   return (
     <div className="mt-3 overflow-hidden rounded-2xl border border-[#E7E2D9] bg-white shadow-[0_8px_28px_rgba(20,20,19,0.06)]">
@@ -54,7 +64,8 @@ export function ConfirmationCard({
         <div className="flex items-center gap-2">
           <Lock className="h-4 w-4 text-[#FF5200]" />
           <span className="text-[13.5px] font-bold">
-            Confirm Order · {quote.restaurant_name}
+            Confirm Order ·{" "}
+            {multiRestaurant ? `${quote.restaurant_ids!.length} restaurants` : quote.restaurant_name}
           </span>
         </div>
         <span className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2.5 py-0.5 text-[11px] font-medium">
@@ -78,6 +89,11 @@ export function ConfirmationCard({
                 <span className="ml-1.5 font-mono text-[10.5px] text-[#A8A29E]">
                   {item.dish_id}
                 </span>
+                {multiRestaurant && (
+                  <span className="ml-1.5 text-[11px] text-[#78716C]">
+                    · {item.restaurant_name}
+                  </span>
+                )}
               </div>
               <span className="shrink-0 font-semibold text-[#292524]">
                 ₹{item.line_total}
@@ -136,6 +152,51 @@ export function ConfirmationCard({
           </div>
         )}
 
+        {/* Interstate delivery warning + explicit "I proceed" confirmation */}
+        {isInterstate && (
+          <div className="space-y-2.5 rounded-xl border border-amber-300 bg-amber-50 p-3">
+            <div className="flex items-start gap-2 text-[12.5px] text-amber-950">
+              <Truck className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+              <div>
+                <p className="font-bold text-amber-900">
+                  Interstate delivery charge &amp; food quality warning
+                </p>
+                {(quote.interstate_warnings ?? []).map((warning, i) => (
+                  <p key={i} className="mt-1 text-[12px] leading-relaxed text-amber-800">
+                    {warning}
+                  </p>
+                ))}
+                {(!quote.interstate_warnings || quote.interstate_warnings.length === 0) && (
+                  <p className="mt-1 text-[12px] leading-relaxed text-amber-800">
+                    This order ships from another state. A distance-based interstate delivery
+                    charge applies, and food taste and hotness will be reduced during transit.
+                  </p>
+                )}
+              </div>
+            </div>
+            <label className="flex items-start gap-2.5 rounded-lg border border-amber-300 bg-white/70 p-2.5 text-[12.5px] text-amber-950 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={interstateChecked}
+                onChange={(e) => setInterstateChecked(e.target.checked)}
+                className="mt-0.5 h-4 w-4 rounded accent-[#FF5200]"
+              />
+              <div>
+                <div className="flex items-center gap-1 font-bold text-amber-900">
+                  <AlertTriangle className="h-3.5 w-3.5" />
+                  I proceed
+                </div>
+                <p className="mt-0.5 text-[12px] text-amber-800">
+                  I understand the interstate delivery charge of ₹
+                  {quote.pricing.interstate_delivery_fee ?? 0} and that food taste and
+                  hotness will be reduced in transit. I explicitly confirm I proceed with
+                  this order.
+                </p>
+              </div>
+            </label>
+          </div>
+        )}
+
         {/* High Value > ₹2,000 Guard */}
         {quote.requires_high_value_confirm && (
           <label className="flex items-start gap-2.5 rounded-xl border border-amber-300 bg-amber-50 p-3 text-[12.5px] text-amber-950 cursor-pointer">
@@ -166,11 +227,13 @@ export function ConfirmationCard({
           <button
             type="button"
             disabled={!canConfirm || submitting}
-            onClick={() => onConfirm(quote, highValueChecked)}
+            onClick={() => onConfirm(quote, highValueChecked, interstateChecked)}
             className="flex-1 rounded-xl bg-[#FF5200] px-4 py-2.5 text-[13.5px] font-bold text-white shadow-sm transition-all hover:bg-[#E04300] disabled:opacity-40 cursor-pointer"
           >
             {submitting
               ? "Placing Order..."
+              : isInterstate
+              ? `I proceed & Place Order · ₹${quote.pricing.total}`
               : `Confirm & Place Order · ₹${quote.pricing.total}`}
           </button>
           <button
@@ -184,7 +247,7 @@ export function ConfirmationCard({
         </div>
 
         <p className="text-center text-[10.5px] text-[#A8A29E]">
-          Securely verified · your cart is locked until you confirm
+          Your total and delivery address are held while you review
         </p>
       </div>
     </div>

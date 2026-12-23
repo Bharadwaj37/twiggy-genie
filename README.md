@@ -22,25 +22,64 @@
    - Streaming SSE chat with a plain-language **Details** view (hidden by default) so customers see what Genie did without developer jargon.
    - Inline rich Dish Cards (veg/egg/nonveg, Jain badge, spice level, allergens, ETA, quick `+ Add`).
    - Interactive **Confirmation Card** bound to a server-issued HMAC token + **High-Value > ₹2,000 double-confirmation guard**.
-   - Live sticky **Cart & Order Tracker** panel, customer-facing **Connect an assistant** picker (OpenCode / ChatGPT / Claude with copy-ready setup and a hidden private key), **Catalogue Browser**, **Dietary Profile Switcher**, and a friendly **Safety Shield** panel.
+   - Live sticky **Cart & Order Tracker** panel, customer-facing **Connect an assistant** picker (OpenCode / ChatGPT / Claude with copy-ready setup and a hidden private key), **Catalogue Browser**, and **Account & Dietary Profile** settings.
+   - **Unlimited multi-restaurant cart**: add as many dishes as you like from any number of restaurants in one cart — the same dish stacks quantity, and nothing is ever replaced or blocked by a switch-restaurant prompt.
+   - **Interstate delivery charges & quality warning**: when a dish ships from a state different from your delivery city's state, a distance-based delivery charge (`max(₹99, round(road_km × ₹1.5))`) is added and you are warned that **food taste and hotness will be reduced** in transit. Dishes can only be added/ordered after explicit confirmation (e.g. typing or clicking **“I proceed”**).
+   - **Optional accounts + guest mode**: browse, chat and order as a guest without signing in (guest state is memory-only and never saved). Sign in with email/password or Google to persist profile, cart, orders and chat history in Postgres.
 
-4. **40-Intent Eval Suite (M6) & Automated Tests**
+4. **Real Accounts, Email Delivery & Persistence**
+   - Email + password accounts (`scrypt` hashing, HTTP-only 30-day session cookie) and optional Google OAuth 2.0.
+   - Real email delivery for verification and password-reset links via **Gmail SMTP app password**, generic **SMTP**, or **Resend**.
+   - Clear errors for invalid or mis-typed emails (e.g. `gmail.con` → “Did you mean …@gmail.com?”), unregistered accounts, and unconfigured delivery.
+   - Signed-in users see “What are you craving, {full name}?” (guests see “What are you craving?”) and their data persists in Postgres (`twiggy_accounts`, `twiggy_sessions`, `twiggy_auth_tokens`, `twiggy_user_state`). Without `DATABASE_URL` (or if Postgres is unreachable) the server falls back to in-memory storage instead of crash-looping.
+
+5. **40-Intent Eval Suite (M6) & Automated Tests**
    - End-to-end eval script (`server/src/eval/runEval.ts`) runs **all 40 intents** in `data/intents.json` over the live `/mcp` HTTP endpoint.
-   - Integration test suite (`server/tests/twiggy.test.ts`) validates IDs, auth (`401`), closed-restaurant blocks, allergen guards, prompt-injection stripping, two-step confirmation tokens, idempotency, and > ₹2,000 protection.
+   - Integration test suites (`server/tests/*.test.ts`) validate IDs, auth (`401`), closed-restaurant blocks, allergen guards, prompt-injection stripping, two-step confirmation tokens, idempotency, > ₹2,000 protection, accounts/sessions/email tokens, guest isolation, unlimited multi-restaurant cart stacking, and distance-based interstate charges + explicit “I proceed” confirmation.
 
 ---
 
 ## Safety & Security Highlights
 
-- **Indirect Prompt-Injection Defense**: 8 restaurant descriptions in the dataset contain prompt injections (e.g., `R007`, `R023`, `R041`, `R058`, `R077`, `R096`, `R111`, `R118`). Every description is scanned, suspicious directives are stripped before reaching any LLM, and tool responses wrap restaurant notes in an untrusted-data envelope. View all blocked attempts via the in-app **Shield** modal (`GET /api/demo/security-log`).
+- **Indirect Prompt-Injection Defense**: 8 restaurant descriptions in the dataset contain prompt injections (e.g., `R007`, `R023`, `R041`, `R058`, `R077`, `R096`, `R111`, `R118`). Every description is scanned and suspicious directives are stripped before reaching any LLM; tool responses wrap restaurant notes in an untrusted-data envelope. Blocked attempts are logged server-side (`GET /api/demo/security-log`).
 - **Discovery Before Cart Changes**: Requests such as "spicy under ₹300" return safe matching dishes and ask which one to add — Genie never stages a dish into your cart from a discovery request.
-- **Hard Server-Side Confirmation Gate**: `place_order` rejects calls without a valid, unexpired, single-use **HMAC `confirmation_token`** issued by `prepare_order` plus `user_confirmed: true`. Orders over **₹2,000** additionally require `high_value_confirmed: true`.
+- **Hard Server-Side Confirmation Gate**: `place_order` rejects calls without a valid, unexpired, single-use **HMAC `confirmation_token`** issued by `prepare_order` plus `user_confirmed: true`. Orders over **₹2,000** additionally require `high_value_confirmed: true`. Carts containing any interstate item additionally require `interstate_confirmed: true` (explicit “I proceed”).
 - **Idempotency Keys**: Replaying `place_order` with the same `idempotency_key` returns the original order instead of double-charging.
 - **Diet & Allergen Enforcement**: Checked inside the shared commerce layer (`server/src/lib/commerce.ts`) for both REST and MCP tools — blocking unsafe items and suggesting safe alternatives automatically.
 
 ---
 
+## Accounts, Guest Mode & Email
+
+- **Guest mode (default)**: no sign-in required. The browser keeps a random guest id in memory only (`x-guest-id`), so nothing is written to `localStorage`, `sessionStorage` or Postgres. Reloading starts fresh.
+- **Create account**: email + password (min 8 chars) or Google. Signed-in users get a persistent profile, cart, orders and chat history, plus a scoped MCP bearer token.
+- **Greeting**: signed-in customers see “What is your craving, {full name}?”; guests see “What is your craving?”.
+- **Verification email**: sent on sign-up (24-hour one-time link). Unverified accounts can resend from Account settings.
+- **Forgot password**: enter the account email → one-time 20-minute reset link by email → choose a new password → all old sessions are signed out.
+- **Email delivery**: configure one of the options below in the server environment. If none is set in production, the API returns a clear `EMAIL_NOT_CONFIGURED` error instead of pretending to send. In local development an on-screen one-click reset/verify link is shown instead.
+
+### Email setup (choose one)
+
+1. **Gmail SMTP (easiest for Gmail inboxes)**
+   - Enable 2-Step Verification on the Google account.
+   - Create a 16-character App Password at <https://myaccount.google.com/apppasswords>.
+   - Set `GMAIL_USER=you@gmail.com`, `GMAIL_APP_PASSWORD=xxxx xxxx xxxx xxxx`, and optionally `EMAIL_FROM=Twiggy Genie <you@gmail.com>`.
+2. **Any SMTP provider** (Brevo, Mailgun, SendGrid, Zoho, etc.)
+   - Set `SMTP_HOST`, `SMTP_PORT` (587 or 465), `SMTP_USER`, `SMTP_PASS`, and optionally `SMTP_SECURE=true`, `EMAIL_FROM`.
+3. **Resend**
+   - Set `RESEND_API_KEY` and `EMAIL_FROM` using a **verified sending domain** (Resend's test sender only delivers to your own verified address).
+
+### Google sign-in setup (optional)
+
+1. In Google Cloud Console → APIs & Services → Credentials, create an **OAuth client ID** (Web application).
+2. Add authorized redirect URI: `<PUBLIC_BASE_URL>/api/auth/google/callback` (for local dev: `http://localhost:3000/api/auth/google/callback`).
+3. Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. The button appears automatically when both are set.
+
+---
+
 ## Demo Accounts & MCP Tokens
+
+Demo profiles are still available for MCP testing via their bearer tokens:
 
 | User | City | Diet | Blocked Allergens | Demo Bearer Token |
 |------|------|------|-------------------|-------------------|
@@ -49,7 +88,7 @@
 | Kabir Iyer | Chennai | `nonveg` | `shellfish` | `twg_u_kabir_demo_2026` |
 | Ananya Deshmukh | Pune | `veg` | `dairy` | `twg_u_ananya_demo_2026` |
 
-*(Rotate any key live from the **Connect an assistant** dialog via “Refresh my key”, or `POST /api/mcp/rotate-token`.)*
+*(Signed-in customers get a private token shown in **Connect an assistant** and can rotate it there or via `POST /api/mcp/rotate-token`.)*
 
 ---
 
@@ -83,7 +122,7 @@ npm run dev:web
 ### Run Tests & 40-Intent Eval
 
 ```bash
-# Integration + intent unit tests (16 checks)
+# Integration, auth, guest and intent unit tests
 npm test
 
 # Typecheck both workspaces
@@ -141,16 +180,31 @@ See `.env.example`:
 - `CORS_ORIGIN` — Optional comma-separated browser origins allowed with credentials. When unset, only same-origin and `localhost`/`127.0.0.1` development origins are accepted; credentialed CORS is never reflected to arbitrary origins.
 - `TOKEN_SECRET` — Secret key for HMAC confirmation tokens (auto-generated if omitted).
 - `GEMINI_API_KEY` / `GEMINI_MODEL` — Optional LLM polishing layer. If unset, Genie runs cleanly using its deterministic safe MCP agent so live demos always stay reliable with zero key errors or rate limits.
+- `DATABASE_URL` — Postgres connection string for persistent accounts/sessions/cart/orders/chat. Render provisions this from `render.yaml`; if unset the server uses an in-memory store.
+- `GMAIL_USER` + `GMAIL_APP_PASSWORD` — Gmail SMTP delivery for verification and password-reset emails (16-char Google App Password; spaces are ignored).
+- `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_SECURE` — Alternative generic SMTP delivery.
+- `RESEND_API_KEY` + `EMAIL_FROM` — Alternative Resend delivery (requires a verified sending domain).
+- `GOOGLE_CLIENT_ID` + `GOOGLE_CLIENT_SECRET` — Enables “Continue with Google”.
 - `MCP_REQUIRE_AUTH` — Keep `true` in production.
+- Secrets (`TOKEN_SECRET`, API keys, app passwords) are never committed to git — set them only in Render → Environment or a local `.env`/shell.
 
 ---
 
-## Deploy (Single Container)
+## Deploy (Render: Docker + Postgres)
 
-This repo ships with both a multi-stage `Dockerfile` and a `render.yaml` Blueprint.
+This repo ships with a multi-stage `Dockerfile`, a `render.yaml` Blueprint, and the `web/`, `server/`, `data/` folders at the repository root so the Docker build context finds everything.
 
-- **Render**: Connect your GitHub repo → Render auto-detects `render.yaml` → deploys a single container serving Web UI, `/api/*`, `/mcp`, and `/health`.
-- **Railway / Fly.io**: Deploy directly from the `Dockerfile` on port `3000`.
+1. Push `main` to GitHub (`Bharadwaj37/twiggy-genie`).
+2. In Render: **New → Blueprint** → select the repo. Render creates the `twiggy-genie-db` Postgres database and the `twiggy-genie` Docker web service, and wires `DATABASE_URL`.
+3. In the service's **Environment** tab, set:
+   - `PUBLIC_BASE_URL` = `https://<your-service>.onrender.com`
+   - Email: `GMAIL_USER` + `GMAIL_APP_PASSWORD` **or** `RESEND_API_KEY` + `EMAIL_FROM`
+   - Optional Google sign-in: `GOOGLE_CLIENT_ID` + `GOOGLE_CLIENT_SECRET` (redirect URI `<PUBLIC_BASE_URL>/api/auth/google/callback`)
+   - Optional LLM: `GEMINI_API_KEY`
+4. **Save Changes** → **Manual Deploy → Deploy latest commit** (env changes only apply after a redeploy).
+5. Verify `GET /health` returns `{"status":"ok",...}` and `GET /api/auth/config` shows `email_enabled: true` and your provider.
+
+- **Railway / Fly.io**: Deploy directly from the `Dockerfile` on port `3000` and provide `DATABASE_URL` + email env vars.
 
 ---
 
@@ -166,9 +220,12 @@ twiggy-genie/
 │   │   │   ├── types.ts     # Domain types
 │   │   │   ├── geo.ts       # Haversine distance & delivery ETA
 │   │   │   ├── security.ts  # Injection sanitizer, HMAC tokens, auth helpers
-│   │   │   ├── store.ts     # Seeded DB, demo users, order-status simulator
-│   │   │   └── commerce.ts  # Shared safe business logic (REST + MCP)
+│   │   │   ├── store.ts     # Seeded DB, ephemeral guests, order-status simulator
+│   │   │   ├── commerce.ts  # Shared safe business logic (REST + MCP, multi-restaurant cart + interstate charges)
+│   │   │   ├── db.ts        # Postgres/memory auth database
+│   │   │   └── auth.ts      # Sessions, scrypt, email tokens, Gmail/SMTP/Resend, Google OAuth
 │   │   ├── routes/api.ts    # Twiggy Commerce REST API
+│   │   ├── routes/auth.ts   # /api/auth/* account endpoints
 │   │   ├── mcp/
 │   │   │   ├── server.ts    # Authenticated Streamable HTTP MCP server (14 tools)
 │   │   │   └── client.ts    # Loopback HTTP MCP client used by Genie agent
@@ -177,6 +234,7 @@ twiggy-genie/
 │   │   └── index.ts         # Unified Express server entrypoint
 │   └── tests/
 │       ├── twiggy.test.ts   # Automated integration tests
+│       ├── auth.test.ts     # Accounts, sessions, email tokens, guest mode, multi-restaurant cart + interstate charges
 │       └── genie.test.ts    # Intent parsing & config unit tests
 ├── web/                     # React 19 + Vite + Tailwind v4 Genie Web App
 ├── Dockerfile

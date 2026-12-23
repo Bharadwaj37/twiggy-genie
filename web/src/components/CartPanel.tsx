@@ -1,4 +1,5 @@
 import {
+  AlertTriangle,
   Bike,
   CheckCircle2,
   Clock,
@@ -11,9 +12,20 @@ import {
   ShieldCheck,
   ShoppingBag,
   Trash2,
+  Truck,
   XCircle,
 } from "lucide-react";
 import type { CartView, Order, OrderStatus } from "../types";
+
+function formatEta(minutes: number | null): string {
+  if (minutes === null) return "—";
+  if (minutes >= 120) {
+    const hours = Math.floor(minutes / 60);
+    const rem = minutes % 60;
+    return `${hours}h${rem > 0 ? ` ${rem}m` : ""}`;
+  }
+  return `${minutes}m`;
+}
 
 const ORDER_STEPS: Array<{ key: OrderStatus; label: string }> = [
   { key: "PLACED", label: "Placed" },
@@ -107,9 +119,9 @@ export function CartPanel({
               <h3 className="mt-4 text-[15px] font-bold text-[#141413]">
                 Your cart is empty
               </h3>
-              <p className="mt-1.5 max-w-[220px] text-[12.5px] leading-relaxed text-[#78716C]">
-                Ask Genie what you're craving or browse the catalogue to add
-                allergy-safe dishes.
+              <p className="mt-1.5 max-w-[230px] text-[12.5px] leading-relaxed text-[#78716C]">
+                Ask Genie what you're craving or browse the catalogue. Add as many
+                dishes as you like — mix any restaurants in one cart.
               </p>
             </div>
           ) : (
@@ -118,14 +130,24 @@ export function CartPanel({
               <div className="flex items-center justify-between border-b border-[#F0ECE6] px-4 py-3">
                 <div className="min-w-0">
                   <p className="truncate text-[14px] font-extrabold text-[#141413]">
-                    {cart.restaurant_name}
+                    {cart.is_multi_restaurant
+                      ? `${cart.restaurants.length} restaurants · ${cart.item_count} item${cart.item_count === 1 ? "" : "s"}`
+                      : cart.restaurant_name}
                   </p>
                   <div className="mt-0.5 flex items-center gap-2 text-[11.5px] text-[#78716C]">
                     <span className="inline-flex items-center gap-1">
                       <Clock className="h-3 w-3" />
-                      {cart.eta_minutes}m ({cart.prep_minutes}m prep + {cart.travel_minutes}m ride)
+                      {formatEta(cart.eta_minutes)}{" "}
+                      <span className="text-[#A8A29E]">
+                        (prep + {cart.interstate ? "interstate transit" : "ride"})
+                      </span>
                     </span>
                   </div>
+                  {cart.is_multi_restaurant && (
+                    <p className="mt-0.5 truncate text-[11px] text-[#78716C]">
+                      {cart.restaurants.map((g) => g.restaurant_name).join(" · ")}
+                    </p>
+                  )}
                 </div>
                 <button
                   type="button"
@@ -147,6 +169,9 @@ export function CartPanel({
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-[13px] font-semibold text-[#141413]">
                         {item.name}
+                      </p>
+                      <p className="truncate text-[11px] text-[#78716C]">
+                        {item.restaurant_name}
                       </p>
                       <p className="text-[11.5px] text-[#78716C]">
                         ₹{item.price} each ·{" "}
@@ -180,18 +205,35 @@ export function CartPanel({
                   </div>
                 ))}
 
-                {/* Free delivery nudge */}
+                {/* Interstate delivery warnings */}
+                {cart.interstate_warnings.map((warning, idx) => (
+                  <div
+                    key={idx}
+                    className="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2.5 text-[11.5px] leading-relaxed text-amber-950"
+                  >
+                    <Truck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" />
+                    <div>
+                      <p className="font-bold text-amber-900">
+                        Interstate delivery · taste &amp; hotness warning
+                      </p>
+                      <p className="mt-0.5 text-amber-800">{warning}</p>
+                    </div>
+                  </div>
+                ))}
+
+                {/* Free delivery nudge (local restaurants only) */}
                 {cart.pricing.amount_for_free_delivery > 0 ? (
                   <div className="rounded-xl bg-[#FFF5EE] px-3 py-2 text-[11.5px] text-[#C23B00]">
                     Add <strong>₹{cart.pricing.amount_for_free_delivery}</strong> more for{" "}
-                    <strong>free delivery</strong>!
+                    <strong>free local delivery</strong>!
                   </div>
-                ) : (
+                ) : (cart.pricing.interstate_delivery_fee ?? 0) === 0 &&
+                  (cart.pricing.standard_delivery_fee ?? 0) === 0 ? (
                   <div className="flex items-center gap-1.5 rounded-xl bg-emerald-50 px-3 py-2 text-[11.5px] font-semibold text-emerald-700">
                     <CheckCircle2 className="h-3.5 w-3.5" />
                     Free delivery unlocked!
                   </div>
-                )}
+                ) : null}
 
                 {/* Safety status */}
                 <div className="flex items-center gap-1.5 rounded-xl border border-emerald-200/70 bg-emerald-50/60 px-3 py-2 text-[11.5px] font-medium text-emerald-800">
@@ -220,6 +262,14 @@ export function CartPanel({
                     {cart.pricing.delivery_fee === 0 ? "FREE" : `₹${cart.pricing.delivery_fee}`}
                   </span>
                 </div>
+                {(cart.pricing.interstate_delivery_fee ?? 0) > 0 && (
+                  <div className="flex justify-between text-[11px] text-amber-800">
+                    <span>
+                      ↳ includes interstate charge ({cart.pricing.interstate_km ?? 0} km)
+                    </span>
+                    <span>₹{cart.pricing.interstate_delivery_fee}</span>
+                  </div>
+                )}
                 <div className="flex justify-between text-[12px] text-[#57534E]">
                   <span>GST (5%)</span>
                   <span>₹{cart.pricing.gst}</span>
@@ -232,6 +282,12 @@ export function CartPanel({
                 {cart.requires_high_value_confirm && (
                   <p className="text-[11px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">
                     Exceeds ₹2,000 — double confirmation required
+                  </p>
+                )}
+                {cart.interstate && (
+                  <p className="flex items-start gap-1.5 text-[11px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">
+                    <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />
+                    Interstate cart — you'll confirm "I proceed" before placing the order
                   </p>
                 )}
 

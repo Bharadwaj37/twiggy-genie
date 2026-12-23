@@ -4,6 +4,7 @@
  */
 import crypto from "node:crypto";
 import type { NextFunction, Request, Response } from "express";
+import nodemailer from "nodemailer";
 import { getAuthDb, initializeAuth, type AccountRecord } from "./db.js";
 import { generateMcpToken } from "./security.js";
 import { store } from "./store.js";
@@ -368,31 +369,146 @@ export async function consumeEmailToken(
   return getAuthDb().getAccountById(accountId);
 }
 
-export async function sendEmail(to: string, subject: string, html: string): Promise<boolean> {
-  const apiKey = process.env.RESEND_API_KEY?.trim();
-  const from = process.env.EMAIL_FROM?.trim() || "Twiggy Genie <onboarding@resend.dev>";
-  if (!apiKey) {
-    console.warn(`Email not sent to ${to} (RESEND_API_KEY not configured): ${subject}`);
-    return false;
+export type EmailProvider = "gmail" | "smtp" | "resend";
+
+export interface EmailResult {
+  ok: boolean;
+  provider: EmailProvider | null;
+  error?: string;
+}
+
+/** Which real email transport is configured (Gmail SMTP first, then generic SMTP, then Resend). */
+export function getEmailProvider(): EmailProvider | null {
+  if (process.env.GMAIL_USER?.trim() && process.env.GMAIL_APP_PASSWORD?.trim()) return "gmail";
+  if (
+    process.env.SMTP_HOST?.trim() &&
+    process.env.SMTP_USER?.trim() &&
+    process.env.SMTP_PASS?.trim()
+  ) {
+    return "smtp";
   }
-  try {
-    const res = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ from, to, subject, html }),
-    });
-    if (!res.ok) {
-      console.warn("Resend email error:", res.status, await res.text());
-      return false;
+  if (process.env.RESEND_API_KEY?.trim()) return "resend";
+  return null;
+}
+
+export function emailDeliveryConfigured(): boolean {
+  return getEmailProvider() !== null;
+}
+
+function smtpFrom(provider: EmailProvider): string {
+  const configured = process.env.EMAIL_FROM?.trim();
+  if (configured) return configured;
+  if (provider === "gmail") return `Twiggy Genie <${process.env.GMAIL_USER!.trim()}>`;
+  if (provider === "smtp") return `Twiggy Genie <${process.env.SMTP_USER!.trim()}>`;
+  return "Twiggy Genie <onboarding@resend.dev>";
+}
+
+function errorMessage(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
+export async function sendEmail(to: string, subject: string, html: string): Promise<EmailResult> {
+  const provider = getEmailProvider();
+  if (!provider) {
+    const error =
+      "Email delivery is not configured. Set GMAIL_USER + GMAIL_APP_PASSWORD (Gmail app password) or RESEND_API_KEY on the server.";
+    console.warn(`Email not sent to ${to}: ${error}`);
+    return { ok: false, provider: null, error };
+  }
+
+  if (provider === "resend") {
+    const apiKey = process.env.RESEND_API_KEY!.trim();
+    const from = smtpFrom(provider);
+    try {
+      const res = await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ from, to, subject, html }),
+      });
+      if (!res.ok) {
+        const body = await res.text().catch(() => "");
+        let detail = body.slice(0, 200);
+        try {
+          const parsed = JSON.parse(body) as { message?: string };
+          if (parsed?.message) detail = parsed.message;
+        } catch {
+          // keep raw text preview
+        }
+        const error = `Resend rejected the email (${res.status}): ${detail || "unknown error"}`;
+        console.warn(error);
+        return { ok: false, provider, error };
+      }
+      return { ok: true, provider };
+    } catch (err) {
+      const error = `Resend request failed: ${errorMessage(err)}`;
+      console.warn(error);
+      return { ok: false, provider, error };
     }
-    return true;
-  } catch (err) {
-    console.warn("Resend email error:", err instanceof Error ? err.message : err);
-    return false;
   }
+
+  const transport =
+    provider === "gmail"
+      ? nodemailer.createTransport({
+          service: "gmail",
+          auth: {
+            user: process.env.GMAIL_USER!.trim(),
+            pass: process.env.GMAIL_APP_PASSWORD!.replace(/\s+/g, ""),
+          },
+          connectionTimeout: 10_000,
+          greetingTimeout: 10_000,
+          socketTimeout: 15_000,
+        })
+      : nodemailer.createTransport({
+          host: process.env.SMTP_HOST!.trim(),
+          port: Number(process.env.SMTP_PORT || 587),
+          secure: process.env.SMTP_SECURE === "true" || process.env.SMTP_PORT === "465",
+          auth: {
+            user: process.env.SMTP_USER!.trim(),
+            pass: process.env.SMTP_PASS!,
+          },
+          connectionTimeout: 10_000,
+          greetingTimeout: 10_000,
+          socketTimeout: 15_000,
+        });
+
+  try {
+    await transport.sendMail({ from: smtpFrom(provider), to, subject, html });
+    return { ok: true, provider };
+  } catch (err) {
+    const error = `${provider === "gmail" ? "Gmail" : "SMTP"} could not send the email: ${errorMessage(err)}`;
+    console.warn(error);
+    return { ok: false, provider, error };
+  }
+}
+
+const EMAIL_DOMAIN_TYPOS: Record<string, string> = {
+  "gmial.com": "gmail.com",
+  "gmail.con": "gmail.com",
+  "gmail.co": "gmail.com",
+  "gmail.cm": "gmail.com",
+  "gnail.com": "gmail.com",
+  "gmaill.com": "gmail.com",
+  "gamil.com": "gmail.com",
+  "gmal.com": "gmail.com",
+  "yaho.com": "yahoo.com",
+  "yahoo.co": "yahoo.com",
+  "outlok.com": "outlook.com",
+  "hotmial.com": "hotmail.com",
+  "redifmail.com": "rediffmail.com",
+};
+
+/** Suggests the corrected address for common Gmail/Yahoo/Outlook domain typos. */
+export function suggestEmailFix(email: string): string | null {
+  const trimmed = email.trim().toLowerCase();
+  const at = trimmed.lastIndexOf("@");
+  if (at <= 0) return null;
+  const local = trimmed.slice(0, at);
+  const domain = trimmed.slice(at + 1);
+  const fixed = EMAIL_DOMAIN_TYPOS[domain];
+  return fixed ? `${local}@${fixed}` : null;
 }
 
 export function verificationLink(token: string, origin: string): string {

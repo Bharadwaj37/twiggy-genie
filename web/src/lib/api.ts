@@ -29,6 +29,7 @@ export interface AuthMeResponse {
 export interface AuthConfig {
   google_enabled: boolean;
   email_enabled?: boolean;
+  email_provider?: "gmail" | "smtp" | "resend" | null;
 }
 
 /** Ephemeral per-page-load guest id: memory only, never stored on disk or in the database. */
@@ -59,6 +60,18 @@ function headersWithGuest(init?: RequestInit): HeadersInit {
   };
 }
 
+export class ApiError extends Error {
+  status: number;
+  data: Record<string, unknown>;
+
+  constructor(message: string, data: Record<string, unknown>, status: number) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.data = data;
+  }
+}
+
 async function req<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, {
     ...init,
@@ -67,8 +80,10 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error(
-      typeof data?.error === "string" ? data.error : `Request failed (${res.status})`
+    throw new ApiError(
+      typeof data?.error === "string" ? data.error : `Request failed (${res.status})`,
+      data && typeof data === "object" ? (data as Record<string, unknown>) : {},
+      res.status
     );
   }
   return data as T;
@@ -150,11 +165,21 @@ export const api = {
   addToCart: (
     dish_id: string,
     quantity = 1,
-    allow_switch_restaurant = false
+    options: { interstate_confirmed?: boolean } = {}
   ) =>
-    req<{ ok: boolean; cart: CartView; error?: string }>("/api/cart/items", {
+    req<{
+      ok: boolean;
+      cart: CartView;
+      error?: string;
+      error_code?: string;
+      interstate?: import("../types").InterstateChargeInfo;
+    }>("/api/cart/items", {
       method: "POST",
-      body: JSON.stringify({ dish_id, quantity, allow_switch_restaurant }),
+      body: JSON.stringify({
+        dish_id,
+        quantity,
+        interstate_confirmed: options.interstate_confirmed,
+      }),
     }),
 
   updateCartItem: (dish_id: string, quantity: number) =>
@@ -178,6 +203,7 @@ export const api = {
     confirmation_token: string;
     user_confirmed: boolean;
     high_value_confirmed?: boolean;
+    interstate_confirmed?: boolean;
     idempotency_key?: string;
   }) =>
     req<{ ok: boolean; order: Order }>("/api/orders", {

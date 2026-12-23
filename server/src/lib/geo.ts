@@ -12,6 +12,20 @@ export const CITY_CENTERS: Record<City, { lat: number; lng: number; area: string
   Pune: { lat: 18.5204, lng: 73.8567, area: "Koregaon Park" },
 };
 
+/** Indian state for each supported delivery city (used for interstate checks). */
+export const CITY_STATES: Record<City, string> = {
+  Bengaluru: "Karnataka",
+  Mumbai: "Maharashtra",
+  Delhi: "Delhi",
+  Hyderabad: "Telangana",
+  Chennai: "Tamil Nadu",
+  Pune: "Maharashtra",
+};
+
+export function getStateForCity(city: City): string {
+  return CITY_STATES[city] ?? city;
+}
+
 function toRad(deg: number): number {
   return (deg * Math.PI) / 180;
 }
@@ -72,4 +86,12 @@ export function computeEta(
     travel_minutes,
     eta_minutes: prepMinutes + travel_minutes,
   };
+}
+
+/**
+ * Interstate courier transit time (hours, not capped like local scooter ETAs).
+ * Assumes a refrigerated long-haul truck averaging ~45 km/h plus handoff time.
+ */
+export function estimateInterstateTravelMinutes(distanceKm: number): number {
+  return Math.max(90, Math.round((distanceKm / 45) * 60));
 }

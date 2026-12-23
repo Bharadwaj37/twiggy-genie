@@ -88,7 +88,7 @@ describe("Real account authentication", () => {
     const add = await request("/api/cart/items", {
       method: "POST",
       headers: { "Content-Type": "application/json", Cookie: cookie },
-      body: JSON.stringify({ dish_id: "D0001", quantity: 1, allow_switch_restaurant: true }),
+      body: JSON.stringify({ dish_id: "D0001", quantity: 1 }),
     });
     assert.equal(add.status, 200);
     const cart = add.json.cart as { user_id: string; item_count: number };
@@ -238,7 +238,7 @@ describe("Real account authentication", () => {
     assert.ok(listed.every((u) => u.email.endsWith("@twiggy.demo")));
   });
 
-  it("stacks same-dish quantities, keeps multiple dishes from the same restaurant, and gates switching restaurants", async () => {
+  it("keeps unlimited dishes from multiple restaurants and stacks repeated dishes", async () => {
     const guestHeaders = {
       "Content-Type": "application/json",
       "x-guest-id": "guest_test_multi_cart",
@@ -250,95 +250,341 @@ describe("Real account authentication", () => {
       (d) => d.id !== d1.id && d.veg_type === "veg" && d.allergens.length === 0
     );
     assert.ok(sameRestDishes.length >= 2, "Need at least 2 other safe dishes at R001");
-    const [d2, d3] = sameRestDishes;
+    const [d2] = sameRestDishes;
 
-    // Add D0001 three times -> qty should stack to 3
-    await request("/api/cart/items", {
-      method: "POST",
-      headers: guestHeaders,
-      body: JSON.stringify({ dish_id: d1.id, quantity: 1 }),
-    });
-    await request("/api/cart/items", {
-      method: "POST",
-      headers: guestHeaders,
-      body: JSON.stringify({ dish_id: d1.id, quantity: 1 }),
-    });
-    const third = await request("/api/cart/items", {
-      method: "POST",
-      headers: guestHeaders,
-      body: JSON.stringify({ dish_id: d1.id, quantity: 1 }),
-    });
-    const c1 = third.json.cart as {
+    type CartBody = {
+      restaurant_id: string;
+      restaurant_ids: string[];
+      restaurant_name: string;
+      is_multi_restaurant: boolean;
       item_count: number;
       items: Array<{ dish_id: string; quantity: number; line_total: number }>;
+      pricing: { subtotal: number; delivery_fee: number };
     };
-    assert.equal(c1.items.length, 1);
-    assert.equal(c1.item_count, 3);
-    assert.equal(c1.items[0].dish_id, d1.id);
-    assert.equal(c1.items[0].quantity, 3);
-    assert.equal(c1.items[0].line_total, d1.price * 3);
 
-    // Add 2 other safe dishes from the SAME restaurant -> all 3 dishes stay in cart
+    // Selecting the same dish twice stacks its quantity.
     await request("/api/cart/items", {
       method: "POST",
       headers: guestHeaders,
-      body: JSON.stringify({ dish_id: d2.id, quantity: 1 }),
+      body: JSON.stringify({ dish_id: d1.id, quantity: 1 }),
     });
-    const multi = await request("/api/cart/items", {
+    await request("/api/cart/items", {
       method: "POST",
       headers: guestHeaders,
-      body: JSON.stringify({ dish_id: d3.id, quantity: 1 }),
+      body: JSON.stringify({ dish_id: d1.id, quantity: 1 }),
     });
-    const cMulti = multi.json.cart as { item_count: number; items: Array<{ dish_id: string }> };
-    assert.equal(cMulti.items.length, 3);
-    assert.equal(cMulti.item_count, 5);
+    const stackedRes = await request("/api/cart", { headers: guestHeaders });
+    const cStacked = stackedRes.json as CartBody;
+    assert.equal(cStacked.items.length, 1);
+    assert.equal(cStacked.item_count, 2);
+    assert.equal(cStacked.items[0].dish_id, d1.id);
+    assert.equal(cStacked.items[0].quantity, 2);
+    assert.equal(cStacked.items[0].line_total, d1.price * 2);
 
-    // Exceeding max qty 50 must fail cleanly without corrupting the cart
-    const overMax = await request("/api/cart/items", {
+    // A second dish from the same restaurant is kept alongside the first.
+    const second = await request("/api/cart/items", {
       method: "POST",
       headers: guestHeaders,
-      body: JSON.stringify({ dish_id: d1.id, quantity: 48 }),
+      body: JSON.stringify({ dish_id: d2.id, quantity: 2 }),
     });
-    assert.equal(overMax.status, 400);
-    assert.equal(overMax.json.error_code, "INVALID_QUANTITY");
+    assert.equal(second.status, 200);
+    const cTwo = second.json.cart as CartBody;
+    assert.equal(cTwo.items.length, 2);
+    assert.equal(cTwo.item_count, 4);
+    assert.equal(cTwo.is_multi_restaurant, false);
 
-    // Adding a dish from a DIFFERENT open restaurant without confirmation must be blocked
-    const otherDish = store.dishes.find(
-      (d) =>
+    // Another local restaurant's dish is added too (multi-restaurant cart).
+    const otherLocalDish = store.dishes.find((d) => {
+      const r = store.restaurantMap.get(d.restaurant_id);
+      return (
+        r &&
+        r.city === "Bengaluru" &&
+        r.is_open &&
         d.restaurant_id !== d1.restaurant_id &&
         d.veg_type === "veg" &&
-        d.allergens.length === 0 &&
-        store.restaurantMap.get(d.restaurant_id)?.is_open
-    )!;
+        d.allergens.length === 0
+      );
+    });
+    assert.ok(otherLocalDish, "Need an open safe dish from another Bengaluru restaurant");
+    const multiRes = await request("/api/cart/items", {
+      method: "POST",
+      headers: guestHeaders,
+      body: JSON.stringify({ dish_id: otherLocalDish.id, quantity: 1 }),
+    });
+    assert.equal(multiRes.status, 200);
+    const cMulti = multiRes.json.cart as CartBody;
+    assert.equal(cMulti.items.length, 3);
+    assert.equal(cMulti.item_count, 5);
+    assert.equal(cMulti.is_multi_restaurant, true);
+    assert.equal(cMulti.restaurant_ids.length, 2);
+    assert.ok(cMulti.restaurant_ids.includes(d1.restaurant_id));
+    assert.ok(cMulti.restaurant_ids.includes(otherLocalDish.restaurant_id));
+    // Earlier items were not replaced.
+    assert.equal(
+      cMulti.items.find((i) => i.dish_id === d1.id)?.quantity,
+      2
+    );
+    assert.equal(
+      cMulti.items.find((i) => i.dish_id === d2.id)?.quantity,
+      2
+    );
+    // Each local restaurant group is charged delivery when its subtotal is below ₹499.
+    const firstGroupSubtotal = d1.price * 2 + d2.price * 2;
+    const expectedLocalDelivery =
+      (firstGroupSubtotal >= 499 ? 0 : 29) + (otherLocalDish.price >= 499 ? 0 : 29);
+    assert.equal(cMulti.pricing.delivery_fee, expectedLocalDelivery);
+
+    // Quantities above the old 50 cap are allowed (no arbitrary cap).
+    const big = await request("/api/cart/items", {
+      method: "POST",
+      headers: guestHeaders,
+      body: JSON.stringify({ dish_id: d1.id, quantity: 60 }),
+    });
+    assert.equal(big.status, 200);
+    const cBig = big.json.cart as CartBody;
+    assert.equal(cBig.items.find((i) => i.dish_id === d1.id)?.quantity, 62);
+  });
+
+  it("charges distance-based interstate delivery and requires explicit 'I proceed' confirmation", async () => {
+    const guestHeaders = {
+      "Content-Type": "application/json",
+      "x-guest-id": "guest_test_interstate_cart",
+    };
+    await request("/api/cart", { method: "DELETE", headers: guestHeaders });
+
+    // Bengaluru guest ordering a safe dish from an open Delhi restaurant.
+    const delhiDish = store.dishes.find((d) => {
+      const r = store.restaurantMap.get(d.restaurant_id);
+      return (
+        r &&
+        r.city === "Delhi" &&
+        r.is_open &&
+        d.veg_type === "veg" &&
+        d.allergens.length === 0
+      );
+    });
+    assert.ok(delhiDish, "Need an open safe Delhi dish");
+
+    type InterstateCart = {
+      interstate: boolean;
+      interstate_warnings: string[];
+      restaurant_ids: string[];
+      item_count: number;
+      items: Array<{ dish_id: string; quantity: number }>;
+      pricing: {
+        subtotal: number;
+        delivery_fee: number;
+        standard_delivery_fee: number;
+        interstate_delivery_fee: number;
+        total: number;
+      };
+    };
+
+    // Without explicit confirmation: paused with warning, fee, distance and states.
     const blocked = await request("/api/cart/items", {
       method: "POST",
       headers: guestHeaders,
-      body: JSON.stringify({ dish_id: otherDish.id, quantity: 1 }),
+      body: JSON.stringify({ dish_id: delhiDish.id, quantity: 1 }),
     });
     assert.equal(blocked.status, 400);
-    assert.equal(blocked.json.error_code, "DIFFERENT_RESTAURANT");
-    const stillCart = blocked.json.cart as { items: Array<{ dish_id: string }> };
-    assert.equal(stillCart.items.length, 3);
+    assert.equal(blocked.json.error_code, "INTERSTATE_CONFIRM_REQUIRED");
+    const interstate = blocked.json.interstate as {
+      from_state: string;
+      to_state: string;
+      distance_km: number;
+      delivery_fee: number;
+      warning: string;
+    };
+    assert.equal(interstate.from_state, "Delhi");
+    assert.equal(interstate.to_state, "Karnataka");
+    assert.ok(interstate.distance_km > 1000, "Delhi to Bengaluru should be > 1000 km");
+    const expectedFee = Math.max(99, Math.round(interstate.distance_km * 1.5));
+    assert.equal(interstate.delivery_fee, expectedFee);
+    assert.match(interstate.warning, /taste and hotness will be reduced/i);
+    const emptyAfterBlock = await request("/api/cart", { headers: guestHeaders });
+    assert.equal((emptyAfterBlock.json as InterstateCart).item_count, 0);
 
-    // Confirming switch replaces cart with the new restaurant's dish
-    const switched = await request("/api/cart/items", {
+    // After explicit confirmation ("I proceed"), the dish is added with the fee.
+    const confirmedAdd = await request("/api/cart/items", {
       method: "POST",
       headers: guestHeaders,
       body: JSON.stringify({
-        dish_id: otherDish.id,
+        dish_id: delhiDish.id,
         quantity: 1,
-        allow_switch_restaurant: true,
+        interstate_confirmed: true,
       }),
     });
-    assert.equal(switched.status, 200);
-    const cSwitched = switched.json.cart as {
-      restaurant_id: string;
-      item_count: number;
-      items: Array<{ dish_id: string }>;
+    assert.equal(confirmedAdd.status, 200);
+    const cInter = confirmedAdd.json.cart as InterstateCart;
+    assert.equal(cInter.interstate, true);
+    assert.equal(cInter.interstate_warnings.length, 1);
+    assert.match(cInter.interstate_warnings[0], /taste and hotness will be reduced/i);
+    assert.equal(cInter.pricing.interstate_delivery_fee, expectedFee);
+    assert.equal(cInter.pricing.delivery_fee, expectedFee);
+
+    // Add a local dish from another restaurant: cart mixes both groups.
+    const localDish = store.dishMap.get("D0001")!;
+    const mixedRes = await request("/api/cart/items", {
+      method: "POST",
+      headers: guestHeaders,
+      body: JSON.stringify({ dish_id: localDish.id, quantity: 1 }),
+    });
+    assert.equal(mixedRes.status, 200);
+    const cMixed = mixedRes.json.cart as InterstateCart;
+    assert.equal(cMixed.restaurant_ids.length, 2);
+    assert.equal(cMixed.pricing.interstate_delivery_fee, expectedFee);
+    assert.equal(cMixed.pricing.delivery_fee, expectedFee + 29);
+
+    // Interstate fee is never waived by the local free-delivery threshold.
+    const bulkLocal = await request("/api/cart/items", {
+      method: "POST",
+      headers: guestHeaders,
+      body: JSON.stringify({ dish_id: localDish.id, quantity: 10 }),
+    });
+    assert.equal(bulkLocal.status, 200);
+    const cBulk = bulkLocal.json.cart as InterstateCart;
+    assert.ok(cBulk.pricing.subtotal >= 499);
+    assert.equal(cBulk.pricing.standard_delivery_fee, 0);
+    assert.equal(cBulk.pricing.interstate_delivery_fee, expectedFee);
+    assert.equal(cBulk.pricing.delivery_fee, expectedFee);
+
+    // Checkout quote carries the warning + interstate confirmation requirement.
+    const prep = await request("/api/orders/prepare", {
+      method: "POST",
+      headers: guestHeaders,
+    });
+    assert.equal(prep.status, 200);
+    const quote = prep.json.quote as {
+      confirmation_token: string;
+      requires_interstate_confirm: boolean;
+      interstate_warnings: string[];
+      interstate: boolean;
+      restaurant_ids: string[];
     };
-    assert.equal(cSwitched.restaurant_id, otherDish.restaurant_id);
-    assert.equal(cSwitched.items.length, 1);
-    assert.equal(cSwitched.item_count, 1);
-    assert.equal(cSwitched.items[0].dish_id, otherDish.id);
+    assert.equal(quote.requires_interstate_confirm, true);
+    assert.equal(quote.interstate, true);
+    assert.match(quote.interstate_warnings[0], /taste and hotness will be reduced/i);
+    assert.equal(quote.restaurant_ids.length, 2);
+
+    // Placing without interstate_confirmed is blocked even with a valid quote.
+    const blockedPlace = await request("/api/orders", {
+      method: "POST",
+      headers: guestHeaders,
+      body: JSON.stringify({
+        confirmation_token: quote.confirmation_token,
+        user_confirmed: true,
+        high_value_confirmed: true,
+      }),
+    });
+    assert.equal(blockedPlace.status, 400);
+    assert.equal(blockedPlace.json.error_code, "INTERSTATE_CONFIRM_REQUIRED");
+
+    // Explicit "I proceed" places the multi-restaurant interstate order.
+    const placed = await request("/api/orders", {
+      method: "POST",
+      headers: guestHeaders,
+      body: JSON.stringify({
+        confirmation_token: quote.confirmation_token,
+        user_confirmed: true,
+        high_value_confirmed: true,
+        interstate_confirmed: true,
+      }),
+    });
+    assert.equal(placed.status, 200);
+    const order = placed.json.order as {
+      restaurant_ids: string[];
+      interstate: boolean;
+      items: unknown[];
+    };
+    assert.equal(order.interstate, true);
+    assert.equal(order.restaurant_ids.length, 2);
+    assert.equal(order.items.length, 2);
+  });
+
+  it("pauses interstate dishes in chat until the user says 'I proceed'", async () => {
+    const guestHeaders = {
+      "Content-Type": "application/json",
+      "x-guest-id": "guest_test_interstate_chat",
+    };
+    await request("/api/cart", { method: "DELETE", headers: guestHeaders });
+    const delhiDish = store.dishes.find((d) => {
+      const r = store.restaurantMap.get(d.restaurant_id);
+      return (
+        r &&
+        r.city === "Delhi" &&
+        r.is_open &&
+        d.veg_type === "veg" &&
+        d.allergens.length === 0
+      );
+    })!;
+
+    const ask = "order " + delhiDish.id;
+    const first = await fetch(`${baseUrl}/api/chat`, {
+      method: "POST",
+      headers: guestHeaders,
+      body: JSON.stringify({ message: ask, last_dish_ids: [delhiDish.id] }),
+    });
+    assert.equal(first.status, 200);
+    const stream1 = await first.text();
+    assert.match(stream1, /event: token/);
+    const reply1 = [...stream1.matchAll(/event: token\ndata: (.*)\n\n/g)]
+      .map((m) => JSON.parse(m[1]))
+      .join("");
+    assert.match(reply1, /taste and hotness/i);
+    assert.match(reply1, /I proceed/i);
+    const cart1 = (await request("/api/cart", { headers: guestHeaders })).json as {
+      item_count: number;
+    };
+    assert.equal(cart1.item_count, 0);
+
+    const second = await fetch(`${baseUrl}/api/chat`, {
+      method: "POST",
+      headers: guestHeaders,
+      body: JSON.stringify({ message: "I proceed" }),
+    });
+    assert.equal(second.status, 200);
+    const stream2 = await second.text();
+    assert.match(stream2, /event: cart/);
+    const cart2 = (await request("/api/cart", { headers: guestHeaders })).json as {
+      interstate: boolean;
+      item_count: number;
+    };
+    assert.equal(cart2.interstate, true);
+    assert.equal(cart2.item_count, 1);
+  });
+
+  it("reports unclear or mis-typed emails clearly on login and forgot-password", async () => {
+    const typo = await request("/api/auth/forgot-password", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: "someone@gmial.com" }),
+    });
+    assert.equal(typo.status, 400);
+    assert.match(String(typo.json.error), /Did you mean someone@gmail\.com\?/);
+
+    const invalid = await request("/api/auth/forgot-password", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: "not-an-email" }),
+    });
+    assert.equal(invalid.status, 400);
+    assert.match(String(invalid.json.error), /valid email address/i);
+
+    const missing = await request("/api/auth/forgot-password", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: "nobody-here-xyz@gmail.com" }),
+    });
+    assert.equal(missing.status, 404);
+    assert.equal(missing.json.code, "EMAIL_NOT_FOUND");
+    assert.match(String(missing.json.error), /No account found/i);
+
+    const wrongLoginEmail = await request("/api/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: "nobody-here-xyz@gmail.com", password: "Whatever123!" }),
+    });
+    assert.equal(wrongLoginEmail.status, 404);
+    assert.match(String(wrongLoginEmail.json.error), /No account found/i);
   });
 });

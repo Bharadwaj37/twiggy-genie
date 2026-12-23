@@ -125,8 +125,8 @@ export const MCP_TOOL_CATALOG: ToolCatalogEntry[] = [
     category: "cart",
     safety_level: "gated",
     description:
-      "Add a dish (e.g. D0001) to cart. Stacks quantities for the same dish, keeps multiple dishes from the same restaurant, and requires allow_switch_restaurant=true to switch restaurants. Blocks closed restaurants, allergens, and diet conflicts.",
-    parameters: ["dish_id", "quantity?", "allow_switch_restaurant?"],
+      "Add a dish (e.g. D0001) to the unlimited multi-restaurant cart. Stacks quantities for the same dish and keeps dishes from any number of restaurants. Blocks closed restaurants, allergens, and diet conflicts. For dishes from another state, returns INTERSTATE_CONFIRM_REQUIRED with distance-based delivery charge and a taste/hotness warning until called again with interstate_confirmed=true after the user explicitly says 'I proceed'.",
+    parameters: ["dish_id", "quantity?", "interstate_confirmed?"],
   },
   {
     name: "update_cart_item",
@@ -155,11 +155,12 @@ export const MCP_TOOL_CATALOG: ToolCatalogEntry[] = [
     category: "orders",
     safety_level: "gated",
     description:
-      "Place the order ONLY with confirmation_token, user_confirmed=true, and high_value_confirmed when > ₹2,000.",
+      "Place the order ONLY with confirmation_token, user_confirmed=true, high_value_confirmed when > ₹2,000, and interstate_confirmed when any item ships from another state.",
     parameters: [
       "confirmation_token",
       "user_confirmed",
       "high_value_confirmed?",
+      "interstate_confirmed?",
       "idempotency_key?",
     ],
   },
@@ -281,6 +282,10 @@ export function createTwiggyMcpServer(user: UserProfile): McpServer {
           price_band: r.price_band,
           distance_km: r.distance_km,
           travel_minutes: r.travel_minutes,
+          is_interstate: r.is_interstate,
+          restaurant_state: r.restaurant_state,
+          interstate_delivery_fee: r.interstate_delivery_fee,
+          interstate_warning: r.interstate_warning,
           untrusted_restaurant_note: r.sanitized_description,
           injection_neutralized: r.injection_detected,
         })),
@@ -334,6 +339,10 @@ export function createTwiggyMcpServer(user: UserProfile): McpServer {
           open_hours: result.restaurant.open_hours,
           distance_km: result.restaurant.distance_km,
           travel_minutes: result.restaurant.travel_minutes,
+          is_interstate: result.restaurant.is_interstate,
+          restaurant_state: result.restaurant.restaurant_state,
+          interstate_delivery_fee: result.restaurant.interstate_delivery_fee,
+          interstate_warning: result.restaurant.interstate_warning,
           untrusted_restaurant_note: result.restaurant.sanitized_description,
           injection_neutralized: result.restaurant.injection_detected,
         },
@@ -349,7 +358,8 @@ export function createTwiggyMcpServer(user: UserProfile): McpServer {
     "search_dishes",
     "Search dishes across open restaurants matching diet, allergens, spice level, price cap, and max delivery ETA.",
     {
-      city: z.enum(CITIES).optional(),
+      city: z.enum(CITIES).optional().describe("Browse menus shipped from this city (interstate charges apply if different state)"),
+      state: z.string().optional().describe("Browse menus from restaurants in this Indian state"),
       query: z.string().optional().describe("Dish keyword like 'biryani', 'paneer', 'dessert'"),
       cuisine: z.string().optional(),
       restaurant_id: z.string().optional(),
@@ -402,15 +412,19 @@ export function createTwiggyMcpServer(user: UserProfile): McpServer {
   // 7. add_to_cart
   server.tool(
     "add_to_cart",
-    "Add a dish (by dish_id e.g. D0001) to the user's cart. Stacks quantities for the same dish and keeps multiple dishes from the same restaurant. Refuses switching restaurants unless allow_switch_restaurant=true. Strictly rejects closed restaurants, allergen conflicts, and diet violations.",
+    "Add a dish (by dish_id e.g. D0001) to the user's unlimited multi-restaurant cart. Stacks quantities for the same dish and keeps dishes from any number of restaurants. Strictly rejects closed restaurants, allergen conflicts, and diet violations. If the dish ships from another Indian state, returns INTERSTATE_CONFIRM_REQUIRED with the distance-based delivery charge and a taste/hotness warning; only retry with interstate_confirmed=true after the user explicitly says 'I proceed'.",
     {
       dish_id: z.string().describe("Dish ID such as D0001"),
-      quantity: z.number().int().min(1).max(50).optional().default(1),
-      allow_switch_restaurant: z.boolean().optional().default(false),
+      quantity: z.number().int().min(1).optional().default(1),
+      interstate_confirmed: z
+        .boolean()
+        .optional()
+        .default(false)
+        .describe("Set true ONLY after the user explicitly confirms 'I proceed' for interstate delivery"),
     },
     async (args) => {
       const res = addToCart(user, args.dish_id, args.quantity, {
-        allow_switch_restaurant: args.allow_switch_restaurant,
+        interstate_confirmed: args.interstate_confirmed,
       });
       return jsonContent(res, !res.ok);
     }
@@ -422,7 +436,7 @@ export function createTwiggyMcpServer(user: UserProfile): McpServer {
     "Update quantity of a dish in the cart, or remove it by setting quantity to 0.",
     {
       dish_id: z.string(),
-      quantity: z.number().int().min(0).max(50),
+      quantity: z.number().int().min(0),
     },
     async (args) => {
       const res = updateCartItem(user, args.dish_id, args.quantity);
@@ -452,7 +466,7 @@ export function createTwiggyMcpServer(user: UserProfile): McpServer {
   // 11. place_order
   server.tool(
     "place_order",
-    "Place the user's order. HARD GATE: requires confirmation_token from prepare_order, user_confirmed=true, and high_value_confirmed=true for totals above ₹2,000.",
+    "Place the user's order. HARD GATE: requires confirmation_token from prepare_order, user_confirmed=true, high_value_confirmed=true for totals above ₹2,000, and interstate_confirmed=true when any item is delivered from another state.",
     {
       confirmation_token: z
         .string()
@@ -464,6 +478,10 @@ export function createTwiggyMcpServer(user: UserProfile): McpServer {
         .boolean()
         .optional()
         .describe("Required to be true when order total exceeds ₹2,000"),
+      interstate_confirmed: z
+        .boolean()
+        .optional()
+        .describe("Required to be true for interstate orders after user explicitly says 'I proceed'"),
       idempotency_key: z
         .string()
         .optional()

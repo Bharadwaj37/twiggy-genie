@@ -58,6 +58,10 @@ export interface Restaurant {
   price_band: number;
   distance_km?: number;
   travel_minutes?: number;
+  is_interstate?: boolean;
+  restaurant_state?: string;
+  interstate_delivery_fee?: number;
+  interstate_warning?: string;
   untrusted_restaurant_note?: string;
   sanitized_description?: string;
   injection_detected?: boolean;
@@ -85,6 +89,11 @@ export interface Dish {
   eta_minutes?: number;
   is_safe_for_user?: boolean;
   safety_violations?: string[];
+  is_interstate?: boolean;
+  interstate_state?: string;
+  interstate_distance_km?: number;
+  interstate_delivery_fee?: number;
+  interstate_warning?: string;
 }
 
 export interface CartItem {
@@ -109,6 +118,38 @@ export interface PricingBreakdown {
   total: number;
   free_delivery_threshold: number;
   amount_for_free_delivery: number;
+  standard_delivery_fee?: number;
+  interstate_delivery_fee?: number;
+  interstate_km?: number;
+}
+
+export interface InterstateChargeInfo {
+  from_city: City;
+  from_state: string;
+  to_city: City;
+  to_state: string;
+  distance_km: number;
+  rate_per_km: number;
+  min_fee: number;
+  delivery_fee: number;
+  warning: string;
+}
+
+export interface CartRestaurantGroup {
+  restaurant_id: string;
+  restaurant_name: string;
+  restaurant_city: City;
+  restaurant_state: string;
+  is_open: boolean;
+  subtotal: number;
+  delivery_fee: number;
+  interstate: boolean;
+  interstate_delivery_fee: number;
+  distance_km: number;
+  prep_minutes: number;
+  travel_minutes: number;
+  eta_minutes: number;
+  warning?: string;
 }
 
 export interface CartView {
@@ -116,6 +157,9 @@ export interface CartView {
   restaurant_id: string | null;
   restaurant_name: string | null;
   restaurant_is_open: boolean | null;
+  restaurant_ids: string[];
+  restaurants: CartRestaurantGroup[];
+  is_multi_restaurant: boolean;
   item_count: number;
   items: CartItem[];
   pricing: PricingBreakdown;
@@ -123,6 +167,8 @@ export interface CartView {
   prep_minutes: number | null;
   travel_minutes: number | null;
   distance_km: number | null;
+  interstate: boolean;
+  interstate_warnings: string[];
   delivery_address: SavedAddress | null;
   safety_ok: boolean;
   safety_warnings: string[];
@@ -138,6 +184,8 @@ export interface ConfirmationQuote {
   cart_hash: string;
   restaurant_id: string;
   restaurant_name: string;
+  restaurant_ids?: string[];
+  restaurants?: CartRestaurantGroup[];
   delivery_address: SavedAddress;
   items: CartItem[];
   pricing: PricingBreakdown;
@@ -146,6 +194,9 @@ export interface ConfirmationQuote {
   travel_minutes: number;
   requires_high_value_confirm: boolean;
   high_value_threshold: number;
+  requires_interstate_confirm?: boolean;
+  interstate?: boolean;
+  interstate_warnings?: string[];
   exceeds_budget: boolean;
   user_budget: number | null;
   safety_checks: string[];
@@ -156,6 +207,7 @@ export interface Order {
   user_id: string;
   restaurant_id: string;
   restaurant_name: string;
+  restaurant_ids?: string[];
   items: CartItem[];
   pricing: PricingBreakdown;
   delivery_address: SavedAddress;
@@ -168,6 +220,8 @@ export interface Order {
   created_at: string;
   updated_at: string;
   auto_simulate: boolean;
+  interstate?: boolean;
+  interstate_warnings?: string[];
 }
 
 export interface ToolTrace {

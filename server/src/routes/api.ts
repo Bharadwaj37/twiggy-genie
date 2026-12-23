@@ -197,6 +197,7 @@ export function createApiRouter(): Router {
         : undefined;
     const result = searchDishes(user, {
       city: typeof req.query.city === "string" ? (req.query.city as City) : undefined,
+      state: typeof req.query.state === "string" ? req.query.state : undefined,
       query: typeof req.query.q === "string" ? req.query.q : undefined,
       cuisine: typeof req.query.cuisine === "string" ? req.query.cuisine : undefined,
       min_spice:
@@ -222,16 +223,19 @@ export function createApiRouter(): Router {
   router.post("/cart/items", (req: Request, res: Response) => {
     const schema = z.object({
       dish_id: z.string(),
-      quantity: z.number().int().min(1).max(50).optional().default(1),
-      allow_switch_restaurant: z.boolean().optional(),
+      quantity: z.number().int().min(1).optional().default(1),
+      interstate_confirmed: z.boolean().optional(),
     });
     const parsed = schema.safeParse(req.body);
     if (!parsed.success) {
-      res.status(400).json({ error: parsed.error.flatten() });
+      res.status(400).json({
+        error: parsed.error.flatten(),
+        error_code: "INVALID_QUANTITY",
+      });
       return;
     }
     const result = addToCart(currentUser(req), parsed.data.dish_id, parsed.data.quantity, {
-      allow_switch_restaurant: parsed.data.allow_switch_restaurant,
+      interstate_confirmed: parsed.data.interstate_confirmed,
     });
     if (!result.ok) {
       res.status(400).json(result);
@@ -241,7 +245,7 @@ export function createApiRouter(): Router {
   });
 
   router.patch("/cart/items/:dishId", (req: Request, res: Response) => {
-    const schema = z.object({ quantity: z.number().int().min(0).max(50) });
+    const schema = z.object({ quantity: z.number().int().min(0) });
     const parsed = schema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: parsed.error.flatten() });
@@ -278,6 +282,7 @@ export function createApiRouter(): Router {
       confirmation_token: z.string().optional(),
       user_confirmed: z.boolean().default(false),
       high_value_confirmed: z.boolean().optional(),
+      interstate_confirmed: z.boolean().optional(),
       idempotency_key: z.string().optional(),
     });
     const parsed = schema.safeParse(req.body);

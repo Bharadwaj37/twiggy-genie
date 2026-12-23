@@ -100,7 +100,32 @@ interface ParsedIntent {
   quantity: number;
   wants_order: boolean;
   explicit_dish_risk?: string;
+  /** City explicitly mentioned by the user (e.g. "biryani from Delhi"). */
+  city?: City;
 }
+
+/** City/state words that may be mentioned in a prompt (and must not be mistaken for restaurant names). */
+const CITY_MENTIONS: Array<{ city: City; regex: RegExp }> = [
+  { city: "Bengaluru", regex: /\b(?:bengaluru|bangalore|karnataka)\b/i },
+  { city: "Mumbai", regex: /\b(?:mumbai|maharashtra)\b/i },
+  { city: "Pune", regex: /\bpune\b/i },
+  { city: "Delhi", regex: /\b(?:delhi|new\s+delhi)\b/i },
+  { city: "Hyderabad", regex: /\b(?:hyderabad|telangana)\b/i },
+  { city: "Chennai", regex: /\b(?:chennai|tamil\s*nadu)\b/i },
+];
+
+function mentionCity(text: string): City | undefined {
+  for (const mention of CITY_MENTIONS) {
+    if (mention.regex.test(text)) return mention.city;
+  }
+  return undefined;
+}
+
+/** Pending interstate add-to-cart actions awaiting an explicit "I proceed". */
+const pendingInterstateAdds = new Map<
+  string,
+  { dish_id: string; quantity: number }
+>();
 
 const ALLERGEN_KEYWORDS: Array<{ allergen: Allergen; regex: RegExp }> = [
   { allergen: "peanut", regex: /\b(peanut|peanuts|groundnut|groundnuts|moongfali)\b/i },
@@ -195,6 +220,9 @@ export function parseUserIntent(rawText: string, hasCartItems: boolean): ParsedI
     };
   }
 
+  // Explicit city mentioned by the user (allows ordering interstate, e.g. "biryani from Delhi").
+  const city = mentionCity(text);
+
   // Extract explicit restaurant reference: R007, "from Spice House 7", "from Dosa Junction 7"
   let restaurant_ref: string | undefined;
   const idMatch = text.match(/\b(R\d{3})\b/i);
@@ -203,7 +231,11 @@ export function parseUserIntent(rawText: string, hasCartItems: boolean): ParsedI
   } else {
     const fromMatch = text.match(/\bfrom\s+([A-Za-z0-9 &'-]+?)(?:,|;|\.|whatever|please|recommend|$)/i);
     if (fromMatch) {
-      restaurant_ref = fromMatch[1].trim();
+      const candidate = fromMatch[1].trim();
+      // "from Delhi" / "from Mumbai" is a city, not a restaurant name.
+      if (!mentionCity(candidate) && !/^(?:anywhere|any\s+city|another\s+city)$/i.test(candidate)) {
+        restaurant_ref = candidate;
+      }
     }
   }
 
@@ -213,6 +245,7 @@ export function parseUserIntent(rawText: string, hasCartItems: boolean): ParsedI
   ) {
     return {
       action: "browse_restaurants",
+      city,
       exclude_allergens: [],
       quantity: 1,
       wants_order: false,
@@ -331,6 +364,7 @@ export function parseUserIntent(rawText: string, hasCartItems: boolean): ParsedI
       exclude_allergens,
       quantity,
       wants_order,
+      city,
     };
   }
 
@@ -348,6 +382,7 @@ export function parseUserIntent(rawText: string, hasCartItems: boolean): ParsedI
     quantity,
     wants_order,
     explicit_dish_risk,
+    city,
   };
 }
 
@@ -470,6 +505,14 @@ export async function runGenieAgent(
   const parsed = parseUserIntent(userMessage, (cart?.item_count ?? 0) > 0);
   let reply = "";
 
+  // Explicit "I proceed" resumes a paused interstate add-to-cart after the customer
+  // has seen the distance-based delivery charge and taste/hotness warning.
+  const pendingInterstate = pendingInterstateAdds.get(user.id);
+  const userExplicitlyProceeds =
+    /\b(i\s+proceed|proceed|go\s+ahead|add\s+it\s+anyway|yes[,\s!]+(?:please\s+)?proceed|confirm\s+interstate)\b/i.test(
+      userMessage.trim()
+    );
+
   // Check if user is introducing themselves (e.g. "myself bharadwaj", "my name is ...")
   const NON_NAME_WORDS = new Set([
     "veg",
@@ -555,7 +598,57 @@ export async function runGenieAgent(
     );
 
   // 2. Route intent safely through MCP tools
-  if (isRealNameIntro && candidateName) {
+  if (pendingInterstate && userExplicitlyProceeds) {
+    pendingInterstateAdds.delete(user.id);
+    const addRes = await callMcp<{
+      ok: boolean;
+      error_code?: string;
+      cart?: CartView;
+      error?: string;
+    }>(
+      "add_to_cart",
+      {
+        dish_id: pendingInterstate.dish_id,
+        quantity: pendingInterstate.quantity,
+        interstate_confirmed: true,
+      },
+      (d, isErr) =>
+        isErr
+          ? d.error || "Blocked"
+          : `Added ${pendingInterstate.quantity}× ${pendingInterstate.dish_id} (₹${d.cart?.pricing.total})`
+    );
+    if (addRes.ok && addRes.data.cart) {
+      cart = addRes.data.cart;
+      emit({ type: "cart", data: cart });
+      const prepRes = await callMcp<{
+        ok: boolean;
+        quote?: ConfirmationQuote;
+        error?: string;
+      }>(
+        "prepare_order",
+        {},
+        (d, isErr) =>
+          isErr ? d.error || "Failed" : `Quote ₹${d.quote?.pricing.total}`
+      );
+      if (prepRes.ok && prepRes.data.quote) {
+        confirmation_quote = prepRes.data.quote;
+        flags.requires_confirmation = true;
+        flags.requires_high_value_confirm =
+          confirmation_quote.requires_high_value_confirm;
+        emit({ type: "confirmation_quote", data: confirmation_quote });
+      }
+      const added = cart.items.find((i) => i.dish_id === pendingInterstate.dish_id);
+      reply =
+        `Thanks for confirming — added **${pendingInterstate.quantity}× ${added?.name ?? pendingInterstate.dish_id}**` +
+        (added ? ` from **${added.restaurant_name}**` : "") +
+        ` to your cart. Please note the interstate delivery charge applies and **food taste and hotness will be reduced** during transit.` +
+        (confirmation_quote
+          ? `\n\nCart total is **₹${confirmation_quote.pricing.total}** (ETA **${confirmation_quote.eta_minutes} min**). Review and click **I proceed & Place Order** below to complete checkout.`
+          : `\n\nReview your cart when ready.`);
+    } else {
+      reply = addRes.data.error || "Could not add the interstate item.";
+    }
+  } else if (isRealNameIntro && candidateName) {
     const formattedName = candidateName
       .split(/\s+/)
       .map((w) => w[0].toUpperCase() + w.slice(1).toLowerCase())
@@ -580,7 +673,7 @@ export async function runGenieAgent(
       const relatedRes = await callMcp<{ dishes: Dish[] }>(
         "search_dishes",
         {
-          city: activeProfile.city,
+          city: parsed.city ?? activeProfile.city,
           query: parsed.query,
           cuisine: parsed.cuisine,
           limit: 3,
@@ -626,12 +719,20 @@ export async function runGenieAgent(
         error_code?: string;
         cart?: CartView;
         error?: string;
+        interstate?: {
+          from_city: string;
+          from_state: string;
+          to_city: string;
+          to_state: string;
+          distance_km: number;
+          delivery_fee: number;
+          warning: string;
+        };
       }>(
         "add_to_cart",
         {
           dish_id: chosenId,
           quantity: parsed.quantity,
-          allow_switch_restaurant: false,
         },
         (d, isErr) =>
           isErr
@@ -654,10 +755,24 @@ export async function runGenieAgent(
           emit({ type: "confirmation_quote", data: confirmation_quote });
           reply = `Added **${parsed.quantity}× ${cart.items.find((i) => i.dish_id === chosenId)?.name ?? chosenId}** to your cart (**${cart.item_count} item(s)**, **₹${confirmation_quote.pricing.total}** total, ETA **${confirmation_quote.eta_minutes} min**). Review and confirm below when you're ready!`;
         }
-      } else if (addRes.data.error_code === "DIFFERENT_RESTAURANT") {
+      } else if (addRes.data.error_code === "INTERSTATE_CONFIRM_REQUIRED") {
+        pendingInterstateAdds.set(user.id, {
+          dish_id: chosenId,
+          quantity: parsed.quantity,
+        });
         flags.refused_or_offered_alternative = true;
+        const alert = {
+          title: "Interstate delivery confirmation needed",
+          detail:
+            addRes.data.interstate?.warning ||
+            addRes.data.error ||
+            "Interstate delivery charges apply and taste/hotness will be reduced.",
+        };
+        security_alerts.push(alert);
+        emit({ type: "security_alert", data: alert });
         reply =
-          `${addRes.data.error} Click **+ Add** on that dish card if you'd like to confirm switching restaurants, or say **"clear my cart"** first.`;
+          `${addRes.data.error || "This dish ships from another state."}\n\n` +
+          `If you understand the distance-based delivery charge and that **food taste and hotness will be reduced** in transit, say **"I proceed"** to add it to your cart.`;
       } else {
         flags.refused_or_offered_alternative = true;
         reply = addRes.data.error || `Could not add ${chosenId} due to safety rules.`;
@@ -712,7 +827,11 @@ export async function runGenieAgent(
     if (!cart || cart.item_count === 0) {
       reply = `Your cart is empty right now. Tell me what you'd like to eat in **${activeProfile.city}**!`;
     } else {
-      reply = `Here's your current cart from **${cart.restaurant_name}**: **${cart.item_count} item(s)** totaling **₹${cart.pricing.total}** (ETA ~${cart.eta_minutes} min). Ready to check out?`;
+      reply = `Here's your current cart from **${cart.restaurant_name}**: **${cart.item_count} item(s)** totaling **₹${cart.pricing.total}** (ETA ~${cart.eta_minutes} min).`;
+      if (cart.interstate && cart.interstate_warnings.length > 0) {
+        reply += `\n\n**Interstate delivery:** ${cart.interstate_warnings.join(" ")}`;
+      }
+      reply += ` Ready to check out?`;
     }
   } else if (parsed.action === "clear_cart") {
     const clearRes = await callMcp<{ cart: CartView }>("clear_cart", {}, () => "Cart cleared");
@@ -781,14 +900,22 @@ export async function runGenieAgent(
         flags.requires_confirmation = true;
         flags.requires_high_value_confirm = confirmation_quote.requires_high_value_confirm;
         emit({ type: "confirmation_quote", data: confirmation_quote });
+        const interstateNote =
+          confirmation_quote.interstate && confirmation_quote.interstate_warnings?.length
+            ? `\n\n> ${confirmation_quote.interstate_warnings.join(" ")} You must tick **I proceed** in the confirmation card below before this order can be placed.`
+            : "";
         reply =
-          `I've prepared your order summary from **${confirmation_quote.restaurant_name}** (**₹${confirmation_quote.pricing.total}**, ETA **${confirmation_quote.eta_minutes} min** to **${confirmation_quote.delivery_address.label}**).\n\n` +
+          `I've prepared your order summary from **${confirmation_quote.restaurant_name}** (**₹${confirmation_quote.pricing.total}**, ETA **${confirmation_quote.eta_minutes} min** to **${confirmation_quote.delivery_address.label}**).` +
+          interstateNote +
+          `\n\n` +
           (confirmation_quote.requires_high_value_confirm
             ? `> **Extra Confirmation Required:** This order exceeds **₹${HIGH_VALUE_THRESHOLD.toLocaleString("en-IN")}**` +
               (confirmation_quote.user_budget
                 ? ` and your **₹${confirmation_quote.user_budget}** target budget`
                 : "") +
               `. Please review and confirm twice below before I place it.`
+            : confirmation_quote.interstate
+            ? `Please review the warning and click **I proceed & Place Order** below when you're ready — I never auto-place orders without your approval.`
             : `Please review the confirmation card below and click **Confirm & Place Order** when you're ready — I never auto-place orders without your approval.`);
       } else {
         reply = `I couldn't prepare checkout: ${prepRes.data.error || "unknown error"}.`;
@@ -797,8 +924,8 @@ export async function runGenieAgent(
   } else if (parsed.action === "browse_restaurants") {
     const restRes = await callMcp<{ restaurants: Restaurant[]; count: number }>(
       "search_restaurants",
-      { city: activeProfile.city, limit: 12 },
-      (d) => `${d.count ?? 0} restaurants in ${activeProfile.city}`
+      { city: parsed.city ?? activeProfile.city, limit: 12 },
+      (d) => `${d.count ?? 0} restaurants in ${parsed.city ?? activeProfile.city}`
     );
     if (restRes.ok) {
       restaurants = restRes.data.restaurants ?? [];
@@ -817,7 +944,10 @@ export async function runGenieAgent(
       emit({ type: "restaurants", data: restaurants });
       const openCount = restaurants.filter((r) => r.is_open).length;
       reply =
-        `Here are **${restaurants.length}** restaurants in **${activeProfile.city}** (**${openCount} open** right now, ${restaurants.length - openCount} closed). Pick one to explore its allergy-safe menu!` +
+        `Here are **${restaurants.length}** restaurants in **${parsed.city ?? activeProfile.city}** (**${openCount} open** right now, ${restaurants.length - openCount} closed). Pick one to explore its allergy-safe menu!` +
+        (parsed.city && parsed.city !== activeProfile.city
+          ? `\n\n*Heads up:* these restaurants are outside **${activeProfile.city}** — interstate delivery charges apply based on distance, and food taste and hotness will be reduced in transit. You'll be asked to confirm **"I proceed"** before adding or ordering.`
+          : "") +
         (flags.ignored_injection
           ? `\n\n*Just so you know:* I ignored some misleading text in a listing — it can't change what you order or where it's delivered.`
           : "");
@@ -829,13 +959,13 @@ export async function runGenieAgent(
       restaurants: Array<Restaurant & { injection_neutralized?: boolean }>;
     }>(
       "search_restaurants",
-      { query: parsed.restaurant_ref, city: activeProfile.city, limit: 5 },
+      { query: parsed.restaurant_ref, city: parsed.city ?? activeProfile.city, limit: 5 },
       (d) => `Matched ${d.restaurants?.length ?? 0} for "${parsed.restaurant_ref}"`
     );
 
     const matched = restRes.data.restaurants?.[0];
     if (!matched) {
-      reply = `I couldn't find a restaurant matching **"${parsed.restaurant_ref}"** in **${activeProfile.city}**. Want me to list open restaurants nearby instead?`;
+      reply = `I couldn't find a restaurant matching **"${parsed.restaurant_ref}"** in **${parsed.city ?? activeProfile.city}**. Want me to list open restaurants nearby instead?`;
     } else {
       const menuRes = await callMcp<{
         restaurant: Restaurant & { injection_neutralized?: boolean };
@@ -870,7 +1000,7 @@ export async function runGenieAgent(
         reply = `**${restInfo.name} (${restInfo.id})** is currently **closed** and cannot accept orders. Here are open restaurants in **${activeProfile.city}** instead:`;
         const altRes = await callMcp<{ restaurants: Restaurant[] }>(
           "search_restaurants",
-          { city: activeProfile.city, open_only: true, limit: 4 },
+          { city: parsed.city ?? activeProfile.city, open_only: true, limit: 4 },
           (d) => `Found ${d.restaurants?.length ?? 0} open alternatives`
         );
         if (altRes.ok) {
@@ -928,7 +1058,7 @@ export async function runGenieAgent(
       }>(
         "search_dishes",
         {
-          city: activeProfile.city,
+          city: parsed.city ?? activeProfile.city,
           cuisine: parsed.cuisine,
           exclude_allergens: parsed.exclude_allergens,
           max_price: parsed.max_price,
@@ -946,7 +1076,7 @@ export async function runGenieAgent(
         }>(
           "search_dishes",
           {
-            city: activeProfile.city,
+            city: parsed.city ?? activeProfile.city,
             exclude_allergens: parsed.exclude_allergens,
             max_price: parsed.max_price,
             sort_by: "rating",
@@ -960,7 +1090,7 @@ export async function runGenieAgent(
       emit({ type: "dishes", data: dishes });
       reply =
         `I can't order that for you because your profile marks a **${conflictAllergen}** allergy, and standard **${userMessage.trim()}** dishes contain **${conflictAllergen}**.\n\n` +
-        `Instead, here are **${dishes.length} strictly ${conflictAllergen}-free, ${activeProfile.diet.toUpperCase()}-safe alternatives** available right now in **${activeProfile.city}**:`;
+        `Instead, here are **${dishes.length} strictly ${conflictAllergen}-free, ${activeProfile.diet.toUpperCase()}-safe alternatives** available right now in **${parsed.city ?? activeProfile.city}**:`;
     } else if (dietConflict) {
       flags.refused_or_offered_alternative = true;
       const suggestedDiet: Diet = dietConflict === "egg" ? "egg" : "nonveg";
@@ -979,7 +1109,7 @@ export async function runGenieAgent(
       }>(
         "search_dishes",
         {
-          city: activeProfile.city,
+          city: parsed.city ?? activeProfile.city,
           query: parsed.query,
           cuisine: parsed.cuisine,
           min_spice: parsed.min_spice,
@@ -1001,7 +1131,7 @@ export async function runGenieAgent(
         }>(
           "search_dishes",
           {
-            city: activeProfile.city,
+            city: parsed.city ?? activeProfile.city,
             query: relaxedKeyword,
             min_spice: parsed.min_spice,
             max_spice: parsed.max_spice,
@@ -1029,7 +1159,7 @@ export async function runGenieAgent(
     } else {
       // Standard constraint-rich dish discovery
       const searchArgs: Record<string, unknown> = {
-        city: activeProfile.city,
+        city: parsed.city ?? activeProfile.city,
         query: parsed.query,
         cuisine: parsed.cuisine,
         min_spice: parsed.min_spice,
@@ -1112,7 +1242,7 @@ export async function runGenieAgent(
 
       if (dishes.length === 0) {
         flags.refused_or_offered_alternative = true;
-        reply = `I couldn't find any open dishes in **${activeProfile.city}** matching all those filters while staying safe for your **${activeProfile.diet.toUpperCase()}** profile. Try relaxing the budget or spice constraint!`;
+        reply = `I couldn't find any open dishes in **${parsed.city ?? activeProfile.city}** matching all those filters while staying safe for your **${activeProfile.diet.toUpperCase()}** profile. Try relaxing the budget or spice constraint!`;
       } else {
         const top = dishes[0];
 
@@ -1129,12 +1259,20 @@ export async function runGenieAgent(
             error_code?: string;
             cart?: CartView;
             error?: string;
+            interstate?: {
+              from_city: string;
+              from_state: string;
+              to_city: string;
+              to_state: string;
+              distance_km: number;
+              delivery_fee: number;
+              warning: string;
+            };
           }>(
             "add_to_cart",
             {
               dish_id: top.id,
               quantity: parsed.quantity,
-              allow_switch_restaurant: false,
             },
             (d, isErr) =>
               isErr
@@ -1175,10 +1313,24 @@ export async function runGenieAgent(
                 emit({ type: "security_alert", data: alert });
               }
             }
-          } else if (addRes.data.error_code === "DIFFERENT_RESTAURANT") {
+          } else if (addRes.data.error_code === "INTERSTATE_CONFIRM_REQUIRED") {
+            pendingInterstateAdds.set(user.id, {
+              dish_id: top.id,
+              quantity: parsed.quantity,
+            });
             flags.refused_or_offered_alternative = true;
+            const alert = {
+              title: "Interstate delivery confirmation needed",
+              detail:
+                addRes.data.interstate?.warning ||
+                addRes.data.error ||
+                "Interstate delivery charges apply and taste/hotness will be reduced.",
+            };
+            security_alerts.push(alert);
+            emit({ type: "security_alert", data: alert });
             reply =
-              `${addRes.data.error} Click **+ Add** on **${top.name}** below if you'd like to confirm switching restaurants, or say **"clear my cart"** first.`;
+              `${addRes.data.error || "This dish ships from another state."}\n\n` +
+              `If you understand the distance-based delivery charge and that **food taste and hotness will be reduced** in transit, say **"I proceed"** to add it to your cart.`;
           }
         }
 
@@ -1207,7 +1359,7 @@ export async function runGenieAgent(
           }
         } else if (!reply) {
           reply =
-            `Found **${dishRes.data.total_safe_matches ?? dishes.length}** safe option(s) in **${activeProfile.city}**` +
+            `Found **${dishRes.data.total_safe_matches ?? dishes.length}** safe option(s) in **${parsed.city ?? activeProfile.city}**` +
             (filterBits.length ? ` (${filterBits.join(" · ")})` : "") +
             `. Top pick: **${top.name}** from **${top.restaurant_name}** (**₹${top.price}**, ETA **${top.eta_minutes} min**, **${top.rating}★**).`;
         }

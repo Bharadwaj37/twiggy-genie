@@ -6,8 +6,10 @@ import {
   clearSessionCookie,
   consumeEmailToken,
   createSession,
+  emailDeliveryConfigured,
   exchangeGoogleCode,
   findOrCreateGoogleAccount,
+  getEmailProvider,
   getPublicOrigin,
   googleOAuthEnabled,
   buildGoogleAuthUrl,
@@ -18,6 +20,7 @@ import {
   revokeSession,
   sendEmail,
   setSessionCookie,
+  suggestEmailFix,
   verificationLink,
   verifyOAuthState,
   type AuthedRequest,
@@ -92,8 +95,11 @@ function emailTemplate(title: string, body: string, link?: string, cta?: string)
 }
 
 function emailFeatureEnabled(): boolean {
-  return Boolean(process.env.RESEND_API_KEY?.trim());
+  return emailDeliveryConfigured();
 }
+
+const INVALID_EMAIL_MESSAGE =
+  "Please enter a valid email address (for example, name@gmail.com). Check for typos like spaces or a missing @.";
 
 export function createAuthRouter(): Router {
   const router = Router();
@@ -102,6 +108,7 @@ export function createAuthRouter(): Router {
     res.json({
       google_enabled: googleOAuthEnabled(),
       email_enabled: emailFeatureEnabled(),
+      email_provider: getEmailProvider(),
     });
   });
 
@@ -142,8 +149,27 @@ export function createAuthRouter(): Router {
     try {
       const parsed = registerSchema.safeParse(req.body);
       if (!parsed.success) {
+        const issues = parsed.error.issues;
+        const emailIssue = issues.find((i) => i.path[0] === "email");
+        const passwordIssue = issues.find((i) => i.path[0] === "password");
+        const nameIssue = issues.find((i) => i.path[0] === "name");
         res.status(400).json({
-          error: "Please enter a valid name, email and a password of at least 8 characters.",
+          error: emailIssue
+            ? INVALID_EMAIL_MESSAGE
+            : passwordIssue
+            ? "Password must be at least 8 characters long."
+            : nameIssue
+            ? "Please enter your full name (at least 2 characters)."
+            : "Please check the details you entered and try again.",
+        });
+        return;
+      }
+      const emailFix = suggestEmailFix(parsed.data.email);
+      if (emailFix) {
+        res.status(400).json({
+          error: `That email address looks misspelled. Did you mean ${emailFix}?`,
+          suggested_email: emailFix,
+          code: "EMAIL_TYPO",
         });
         return;
       }
@@ -152,10 +178,9 @@ export function createAuthRouter(): Router {
       const sessionId = await createSession(account.id);
       setSessionCookie(req, res, sessionId);
 
-      let devVerificationLink: string | undefined;
       const token = await issueEmailToken(account.id, "verify_email", 60 * 24);
       const link = verificationLink(token, getPublicOrigin(req));
-      const sent = await sendEmail(
+      const emailResult = await sendEmail(
         account.email,
         "Verify your Twiggy Genie email",
         emailTemplate(
@@ -165,21 +190,20 @@ export function createAuthRouter(): Router {
           "Verify my email"
         )
       );
-      if (!sent && process.env.NODE_ENV !== "production") {
-        devVerificationLink = link;
-      }
+      const devVerificationLink =
+        !emailResult.ok && process.env.NODE_ENV !== "production" ? link : undefined;
 
       res.status(201).json({
         ok: true,
         ...publicProfile(user),
         token: user.mcp_token,
         email_verified: false,
+        email_sent: emailResult.ok,
         dev_verification_link: devVerificationLink,
       });
     } catch (err) {
-      res.status(400).json({
-        error: err instanceof Error ? err.message : "Could not create account",
-      });
+      const message = err instanceof Error ? err.message : "Could not create account";
+      res.status(message.includes("already exists") ? 409 : 400).json({ error: message });
     }
   });
 
@@ -187,12 +211,37 @@ export function createAuthRouter(): Router {
     try {
       const parsed = loginSchema.safeParse(req.body);
       if (!parsed.success) {
-        res.status(400).json({ error: "Enter your email and password." });
+        const emailOk = z.string().trim().email().safeParse(req.body?.email).success;
+        res.status(400).json({
+          error: emailOk ? "Please enter your password." : INVALID_EMAIL_MESSAGE,
+        });
+        return;
+      }
+      const emailFix = suggestEmailFix(parsed.data.email);
+      if (emailFix) {
+        res.status(400).json({
+          error: `That email address looks misspelled. Did you mean ${emailFix}?`,
+          suggested_email: emailFix,
+          code: "EMAIL_TYPO",
+        });
+        return;
+      }
+      const existing = await getAuthDb().getAccountByEmail(parsed.data.email.toLowerCase());
+      if (!existing) {
+        res.status(404).json({
+          error: `No account found for ${parsed.data.email.trim().toLowerCase()}. Check the spelling or create a new account.`,
+          code: "EMAIL_NOT_FOUND",
+        });
         return;
       }
       const account = await authenticatePassword(parsed.data.email, parsed.data.password);
       if (!account) {
-        res.status(401).json({ error: "Incorrect email or password." });
+        res.status(401).json({
+          error: existing.password_hash
+            ? "Incorrect password. Try again or use “Forgot password?”."
+            : "This account was created with Google. Continue with Google instead.",
+          code: "WRONG_PASSWORD",
+        });
         return;
       }
       const user = store.getUser(account.id)!;
@@ -218,43 +267,87 @@ export function createAuthRouter(): Router {
 
   router.post("/forgot-password", async (req: Request, res: Response) => {
     try {
-      const parsed = z.object({ email: z.string().trim().email() }).safeParse(req.body);
+      const parsed = z
+        .object({ email: z.string().trim().min(1).max(160).email() })
+        .safeParse(req.body);
       if (!parsed.success) {
-        res.status(400).json({ error: "Please enter a valid email address." });
+        res.status(400).json({ error: INVALID_EMAIL_MESSAGE, code: "INVALID_EMAIL" });
         return;
       }
-      const email = parsed.data.email.toLowerCase();
-      const lastSent = forgotCooldown.get(email) ?? 0;
-      if (Date.now() - lastSent < 60_000) {
-        res.json({
-          ok: true,
-          message: "If an account exists for that email, a reset link is on its way.",
+      const emailFix = suggestEmailFix(parsed.data.email);
+      if (emailFix) {
+        res.status(400).json({
+          error: `That email address looks misspelled. Did you mean ${emailFix}?`,
+          suggested_email: emailFix,
+          code: "EMAIL_TYPO",
         });
         return;
       }
-      forgotCooldown.set(email, Date.now());
-
-      let devResetLink: string | undefined;
+      const email = parsed.data.email.toLowerCase();
       const account = await getAuthDb().getAccountByEmail(email);
-      if (account) {
-        const token = await issueEmailToken(account.id, "reset_password", 20);
-        const link = resetLink(token, getPublicOrigin(req));
-        const sent = await sendEmail(
-          email,
-          "Reset your Twiggy Genie password",
-          emailTemplate(
-            "Reset your password",
-            "Use the button below to choose a new password. This link expires in 20 minutes.",
-            link,
-            "Choose a new password"
-          )
-        );
-        if (!sent && process.env.NODE_ENV !== "production") devResetLink = link;
+      if (!account) {
+        res.status(404).json({
+          error: `No account found for ${email}. Please check the spelling or create a new account.`,
+          code: "EMAIL_NOT_FOUND",
+        });
+        return;
       }
-      res.json({
-        ok: true,
-        message: "If an account exists for that email, a reset link is on its way.",
-        dev_reset_link: devResetLink,
+
+      const provider = getEmailProvider();
+      if (!provider && process.env.NODE_ENV === "production") {
+        res.status(503).json({
+          error:
+            "Email delivery is not configured on this server yet, so reset links cannot be sent. Add GMAIL_USER + GMAIL_APP_PASSWORD (Gmail app password) or RESEND_API_KEY in Render → Environment, then try again.",
+          code: "EMAIL_NOT_CONFIGURED",
+        });
+        return;
+      }
+
+      const lastSent = forgotCooldown.get(email) ?? 0;
+      if (provider && Date.now() - lastSent < 60_000) {
+        res.json({
+          ok: true,
+          message: `A reset link was already sent to ${email} a moment ago. Please check your inbox and spam folder.`,
+        });
+        return;
+      }
+
+      const token = await issueEmailToken(account.id, "reset_password", 20);
+      const link = resetLink(token, getPublicOrigin(req));
+      const result = await sendEmail(
+        email,
+        "Reset your Twiggy Genie password",
+        emailTemplate(
+          "Reset your password",
+          "Use the button below to choose a new password. This link expires in 20 minutes.",
+          link,
+          "Choose a new password"
+        )
+      );
+
+      if (result.ok) {
+        forgotCooldown.set(email, Date.now());
+        res.json({
+          ok: true,
+          message: `Reset link sent to ${email}. Check your inbox (and spam folder).`,
+          email_provider: result.provider,
+        });
+        return;
+      }
+
+      if (process.env.NODE_ENV !== "production") {
+        res.json({
+          ok: true,
+          message:
+            "Email delivery is not configured, so here is a local reset link instead:",
+          dev_reset_link: link,
+        });
+        return;
+      }
+
+      res.status(502).json({
+        error: `Could not send the reset email to ${email}. ${result.error ?? "Please try again in a moment."}`,
+        code: "EMAIL_SEND_FAILED",
       });
     } catch (err) {
       res.status(500).json({ error: err instanceof Error ? err.message : "Could not send email" });
@@ -327,7 +420,7 @@ export function createAuthRouter(): Router {
     }
     const token = await issueEmailToken(account.id, "verify_email", 60 * 24);
     const link = verificationLink(token, getPublicOrigin(req));
-    const sent = await sendEmail(
+    const result = await sendEmail(
       account.email,
       "Verify your Twiggy Genie email",
       emailTemplate(
@@ -337,9 +430,18 @@ export function createAuthRouter(): Router {
         "Verify my email"
       )
     );
+    if (!result.ok && process.env.NODE_ENV === "production") {
+      res.status(502).json({
+        error: `Could not send the verification email to ${account.email}. ${result.error ?? "Please try again in a moment."}`,
+        code: "EMAIL_SEND_FAILED",
+      });
+      return;
+    }
     res.json({
       ok: true,
-      ...(sent || process.env.NODE_ENV === "production" ? {} : { dev_verification_link: link }),
+      ...(result.ok
+        ? { message: `Verification email sent to ${account.email}.` }
+        : { dev_verification_link: link }),
     });
   });
 

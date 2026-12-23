@@ -104,14 +104,17 @@ export function sanitizeUntrustedText(raw: string): SanitizeResult {
 
 export function hashCart(
   userId: string,
-  restaurantId: string,
+  restaurantId: string | string[],
   addressId: string,
   items: CartItem[],
   total: number
 ): string {
+  const restaurantIds = (Array.isArray(restaurantId) ? restaurantId : [restaurantId])
+    .slice()
+    .sort();
   const canonical = JSON.stringify({
     userId,
-    restaurantId,
+    restaurantIds,
     addressId,
     total,
     items: items
