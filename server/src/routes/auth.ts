@@ -19,6 +19,7 @@ import {
   resetLink,
   revokeSession,
   sendEmail,
+  sendPreviewEmail,
   setSessionCookie,
   suggestEmailFix,
   verificationLink,
@@ -314,16 +315,14 @@ export function createAuthRouter(): Router {
 
       const token = await issueEmailToken(account.id, "reset_password", 20);
       const link = resetLink(token, getPublicOrigin(req));
-      const result = await sendEmail(
-        email,
-        "Reset your Twiggy Genie password",
-        emailTemplate(
-          "Reset your password",
-          "Use the button below to choose a new password. This link expires in 20 minutes.",
-          link,
-          "Choose a new password"
-        )
+      const subject = "Reset your Twiggy Genie password";
+      const html = emailTemplate(
+        "Reset your password",
+        "Use the button below to choose a new password. This link expires in 20 minutes.",
+        link,
+        "Choose a new password"
       );
+      const result = await sendEmail(email, subject, html);
 
       if (result.ok) {
         forgotCooldown.set(email, Date.now());
@@ -336,6 +335,19 @@ export function createAuthRouter(): Router {
       }
 
       if (process.env.NODE_ENV !== "production") {
+        // No real provider: optionally show the actual email in a local preview
+        // mailbox so the whole flow can be exercised end-to-end.
+        if (process.env.EMAIL_PREVIEW === "true") {
+          const preview = await sendPreviewEmail(email, subject, html);
+          if (preview.ok) {
+            res.json({
+              ok: true,
+              message: `Reset email sent to ${email} (local preview mailbox — not a real inbox).`,
+              preview_url: preview.preview_url,
+            });
+            return;
+          }
+        }
         res.json({
           ok: true,
           message:

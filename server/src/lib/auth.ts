@@ -375,6 +375,8 @@ export interface EmailResult {
   ok: boolean;
   provider: EmailProvider | null;
   error?: string;
+  /** Set when the mail was delivered to a local preview mailbox instead of a real inbox. */
+  preview_url?: string;
 }
 
 /** Which real email transport is configured (Gmail SMTP first, then generic SMTP, then Resend). */
@@ -481,6 +483,44 @@ export async function sendEmail(to: string, subject: string, html: string): Prom
     const error = `${provider === "gmail" ? "Gmail" : "SMTP"} could not send the email: ${errorMessage(err)}`;
     console.warn(error);
     return { ok: false, provider, error };
+  }
+}
+
+/**
+ * Local development only: delivers the email to an Ethereal test mailbox and
+ * returns a URL where it can be read. Nothing is delivered to a real inbox.
+ * Enabled with EMAIL_PREVIEW=true and never used in production.
+ */
+export async function sendPreviewEmail(
+  to: string,
+  subject: string,
+  html: string
+): Promise<EmailResult> {
+  try {
+    const account = await nodemailer.createTestAccount();
+    const transport = nodemailer.createTransport({
+      host: account.smtp.host,
+      port: account.smtp.port,
+      secure: account.smtp.secure,
+      auth: { user: account.user, pass: account.pass },
+      connectionTimeout: 10_000,
+      greetingTimeout: 10_000,
+      socketTimeout: 15_000,
+    });
+    const info = await transport.sendMail({
+      from: `Twiggy Genie <${account.user}>`,
+      to,
+      subject,
+      html,
+    });
+    const previewUrl = nodemailer.getTestMessageUrl(info);
+    return {
+      ok: true,
+      provider: null,
+      preview_url: typeof previewUrl === "string" ? previewUrl : undefined,
+    };
+  } catch (err) {
+    return { ok: false, provider: null, error: errorMessage(err) };
   }
 }
 

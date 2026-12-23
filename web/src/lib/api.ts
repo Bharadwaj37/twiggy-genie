@@ -122,7 +122,12 @@ export const api = {
   logout: () => req<{ ok: boolean }>("/api/auth/logout", { method: "POST" }),
 
   forgotPassword: (email: string) =>
-    req<{ ok: boolean; message: string; dev_reset_link?: string }>(
+    req<{
+      ok: boolean;
+      message: string;
+      dev_reset_link?: string;
+      preview_url?: string;
+    }>(
       "/api/auth/forgot-password",
       { method: "POST", body: JSON.stringify({ email }) }
     ),

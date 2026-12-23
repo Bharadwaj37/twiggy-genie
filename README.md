@@ -186,6 +186,7 @@ See `.env.example`:
 - `GEMINI_API_KEY` / `GEMINI_MODEL` — Optional LLM polishing layer. If unset, Genie runs cleanly using its deterministic safe MCP agent so live demos always stay reliable with zero key errors or rate limits.
 - `DATABASE_URL` — Postgres connection string for persistent accounts/sessions/cart/orders/chat. Render provisions this from `render.yaml`; if unset the server uses an in-memory store.
 - `GMAIL_USER` + `GMAIL_APP_PASSWORD` — Gmail SMTP delivery for verification and password-reset emails (16-char Google App Password; spaces are ignored).
+- `EMAIL_PREVIEW=true` — local development only: with no email provider configured, send the email to an Ethereal test mailbox and show its preview link in the UI. This never delivers to a real inbox; production still requires one of the real providers above.
 - `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_SECURE` — Alternative generic SMTP delivery.
 - `RESEND_API_KEY` + `EMAIL_FROM` — Alternative Resend delivery (requires a verified sending domain).
 - `GOOGLE_CLIENT_ID` + `GOOGLE_CLIENT_SECRET` — Enables “Continue with Google”.

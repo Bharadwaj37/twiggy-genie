@@ -123,6 +123,7 @@ export function AuthScreen({
     verifiedFlag === "1" ? "Email verified! You're all set." : null
   );
   const [devLink, setDevLink] = useState<string | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
 
   useEffect(() => {
     if (!verifyToken) return;
@@ -155,6 +156,7 @@ export function AuthScreen({
     setError(null);
     setNotice(null);
     setDevLink(null);
+    setPreviewUrl(null);
 
     if (view !== "reset" && view !== "verify") {
       const emailError = validateEmail(email);
@@ -202,6 +204,7 @@ export function AuthScreen({
         const res = await api.forgotPassword(email.trim());
         setNotice(res.message);
         if (res.dev_reset_link) setDevLink(res.dev_reset_link);
+        if (res.preview_url) setPreviewUrl(res.preview_url);
       } else if (view === "reset") {
         const res = await api.resetPassword(resetToken, password);
         setNotice(res.message);
@@ -363,6 +366,16 @@ export function AuthScreen({
                   {view === "forgot" ? "Open reset link" : "Verify my email"}
                 </a>
               )}
+              {previewUrl && (
+                <a
+                  href={previewUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="mt-2 ml-2 inline-block rounded-lg bg-[#141413] px-3 py-1.5 text-[11.5px] font-bold text-white hover:bg-[#2a2a28]"
+                >
+                  Open sent email
+                </a>
+              )}
             </div>
           )}
 
@@ -380,14 +393,6 @@ export function AuthScreen({
                 <span className="h-px flex-1 bg-[#EDE4D8]" />
               </div>
             </>
-          )}
-
-          {view === "forgot" && !authConfig.email_enabled && (
-            <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-[11.5px] font-medium leading-relaxed text-amber-900">
-              Real email delivery is not configured on this server yet. Local
-              mode shows a reset link right here after you submit; in production
-              add Gmail app-password or Resend settings to send real emails.
-            </div>
           )}
 
           {(view === "signin" ||
