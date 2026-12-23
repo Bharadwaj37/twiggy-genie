@@ -186,6 +186,14 @@ function parseQuantity(text: string): number {
 export function parseUserIntent(rawText: string, hasCartItems: boolean): ParsedIntent {
   const text = rawText.trim();
   const lower = text.toLowerCase();
+  // Common menu typos/spellings so dish phrases still match the dataset.
+  const normalized = lower
+    .replace(/\bbhajji\b/g, "bhaji")
+    .replace(/\bbiryami\b/g, "biryani")
+    .replace(/\bbiriyani\b/g, "biryani")
+    .replace(/\bpoori\b/g, "puri")
+    .replace(/\bparantha\b/g, "paratha")
+    .replace(/\bjamoon\b/g, "jamun");
 
   // Direct order actions
   if (/\b(show|view|what'?s in|open|check)\s+(my\s+)?cart\b/i.test(text)) {
@@ -336,21 +344,67 @@ export function parseUserIntent(rawText: string, hasCartItems: boolean): ParsedI
     }
   }
 
-  // Specific dish keywords
+  // Specific dish keywords (longest first: "masala dosa" before "dosa").
   const dishPhrases = [
+    "hyderabadi chicken biryani",
+    "mysore masala dosa",
+    "paneer butter masala",
+    "schezwan fried rice",
+    "grilled chicken bowl",
+    "paneer tikka salad",
+    "chocolate brownie",
+    "chicken kathi roll",
+    "veg hakka noodles",
+    "millet khichdi",
+    "quinoa salad",
+    "sprouts chaat",
+    "chole bhature",
+    "gulab jamun",
+    "fruit custard",
+    "peanut chikki",
+    "pani puri",
+    "bhel puri",
+    "pav bhaji",
+    "jeera rice",
+    "lemon rice",
+    "fish fry",
+    "crab masala",
+    "rogan josh",
+    "dal makhani",
+    "butter chicken",
+    "kadai paneer",
+    "chilli paneer",
+    "veg manchurian",
+    "hakka noodles",
+    "egg biryani",
+    "mutton biryani",
+    "veg dum biryani",
     "chicken biryani",
     "paneer biryani",
     "egg fried rice",
     "prawn curry",
     "masala dosa",
-    "butter chicken",
+    "medu vada",
+    "idli sambar",
     "fried rice",
+    "manchurian",
+    "rasmalai",
+    "brownie",
+    "custard",
+    "chikki",
+    "khichdi",
+    "upma",
+    "thali",
+    "dabeli",
+    "kathi roll",
+    "paneer tikka",
     "biryani",
     "paneer",
     "prawn",
     "dessert",
     "dosa",
     "idli",
+    "vada",
     "chole",
     "paratha",
     "noodles",
@@ -360,7 +414,7 @@ export function parseUserIntent(rawText: string, hasCartItems: boolean): ParsedI
   ];
   let query: string | undefined;
   for (const phrase of dishPhrases) {
-    if (lower.includes(phrase)) {
+    if (normalized.includes(phrase)) {
       query = phrase === "dessert" ? undefined : phrase;
       if (phrase === "dessert") cuisine = "Desserts";
       break;
@@ -604,6 +658,11 @@ export async function runGenieAgent(
   const hasFoodSignal =
     Boolean(parsed.query || parsed.cuisine || parsed.restaurant_ref || parsed.max_price || parsed.max_eta_minutes || parsed.jain_only || parsed.veg_only || parsed.exclude_allergens.length > 0) ||
     parsed.action !== "search_or_order" ||
+    // An explicit cart/order verb is commerce intent even if the dish name is
+    // not in our keyword list (e.g. "add rasmalai").
+    /^\s*(?:add|order|remove|delete|drop|get\s+me|want|show\s+me|double|make\s+it)\b/i.test(
+      userMessage
+    ) ||
     /\b(food|eat|hungry|meal|lunch|dinner|breakfast|snack|dish|dishes|menu|restaurant|restaurants|order|cart|delivery|spicy|mild|sweet|tasty|yummy|craving|diet|allerg|nutrition|calorie|protein|ingredient|recipe|biryani|dosa|paneer|chicken|rice|noodles|curry|pizza|burger|chaat|dessert|tea|coffee|drink|twiggy)\b/i.test(
       userMessage
     );
