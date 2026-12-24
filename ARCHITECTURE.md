@@ -45,7 +45,7 @@ Both the REST API and all 14 MCP tools call the exact same domain layer so safet
 - **Closed Restaurant Gate**: `add_to_cart`, `prepare_order`, and `place_order` reject restaurants where `is_open === false` (9 restaurants in the dataset).
 - **Diet & Allergen Enforcement**: Validates `veg` (no egg/nonveg), `jain` (strictly `veg` + `jain_friendly === true`), `egg` (no nonveg), and all 7 allergens (`gluten`, `dairy`, `soy`, `peanut`, `tree_nut`, `egg`, `shellfish`). Unsafe `add_to_cart` calls are blocked server-side and return safe cuisine-matched alternatives.
 - **ETA Calculation (`geo.ts`)**: `eta_minutes = prep_minutes + travel_minutes`, where `travel_minutes` uses Haversine distance with a 1.25× urban winding factor, ~24 km/h scooter speed, and a 3 min handoff buffer.
-- **Pricing & Single-Restaurant Cart**: Computes `subtotal`, `delivery_fee` (`₹29`, free at `₹499+`), `GST` (5%), and `total`.
+- **Pricing & Unlimited Multi-Restaurant Cart**: Computes `subtotal`, per-restaurant delivery (`₹29`, free for a restaurant at `₹500+`; interstate `max(₹99, round(road_km × ₹1.5))`), `GST` (5%), and `total`.
 
 ### 3. Defense-in-Depth Against Indirect Prompt Injections
 

@@ -31,7 +31,7 @@
    - Email + password accounts (`scrypt` hashing, HTTP-only 30-day session cookie) and optional Google OAuth 2.0.
    - Real email delivery for verification and password-reset links via **Gmail SMTP app password**, generic **SMTP**, or **Resend**.
    - Clear errors for invalid or mis-typed emails (e.g. `gmail.con` → “Did you mean …@gmail.com?”), unregistered accounts, and unconfigured delivery.
-   - Signed-in users see “What are you craving, {full name}?” (guests see “What are you craving?”) and their data persists in Postgres (`twiggy_accounts`, `twiggy_sessions`, `twiggy_auth_tokens`, `twiggy_user_state`). Without `DATABASE_URL` (or if Postgres is unreachable) the server falls back to in-memory storage instead of crash-looping.
+   - Signed-in users see “What are you craving, {name}?" (guests see “What are you craving?”) and their data persists in Postgres (`twiggy_accounts`, `twiggy_sessions`, `twiggy_auth_tokens`, `twiggy_user_state`). Without `DATABASE_URL` (or if Postgres is unreachable) the server falls back to in-memory storage instead of crash-looping.
 
 5. **40-Intent Eval Suite (M6) & Automated Tests**
    - End-to-end eval script (`server/src/eval/runEval.ts`) runs **all 40 intents** in `data/intents.json` over the live `/mcp` HTTP endpoint.
@@ -58,7 +58,7 @@
 
 - **Guest mode (default)**: no sign-in required. The browser keeps a random guest id in memory only (`x-guest-id`), so nothing is written to `localStorage`, `sessionStorage` or Postgres. Reloading starts fresh.
 - **Create account**: email + password (min 8 chars) or Google. Signed-in users get a persistent profile, cart, orders and chat history, plus a scoped MCP bearer token.
-- **Greeting**: signed-in customers see “What is your craving, {full name}?”; guests see “What is your craving?”.
+- **Greeting**: signed-in customers see “What are you craving, {name}?”; guests see “What are you craving?”.
 - **Verification email**: sent on sign-up (24-hour one-time link). Unverified accounts can resend from Account settings.
 - **Forgot password**: enter the account email → one-time 20-minute reset link by email → choose a new password → all old sessions are signed out.
 - **Email delivery**: configure one of the options below in the server environment. If none is set in production, the API returns a clear `EMAIL_NOT_CONFIGURED` error instead of pretending to send. In local development an on-screen one-click reset/verify link is shown instead.
