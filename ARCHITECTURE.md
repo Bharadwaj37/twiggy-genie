@@ -33,12 +33,75 @@ flowchart LR
   Data --> Store
 ```
 
+> **Deployment note:** on Render/Docker the diagram applies literally (Genie → `TwiggyMcpHttpClient` → HTTP `POST /mcp`). On Vercel serverless, `TwiggyMcpHttpClient` connects to the same `McpServer` over the MCP SDK's `InMemoryTransport` inside the function instance (`VERCEL` set, or `TWIGGY_MCP_INPROCESS=true`), avoiding a function-to-itself HTTP call; external clients still use `POST /mcp` over Streamable HTTP. See [Trade-offs](#trade-offs--known-limitations).
+
+## Data Model
+
+### PostgreSQL persistence (`DATABASE_URL`; Neon on Vercel, Render Postgres on Render)
+
+```mermaid
+erDiagram
+  twiggy_accounts ||--o{ twiggy_sessions : has
+  twiggy_accounts ||--o{ twiggy_auth_tokens : has
+  twiggy_accounts ||--|| twiggy_user_state : owns
+  twiggy_accounts {
+    text id PK
+    text email UK
+    text name
+    text password_hash "nullable for Google accounts"
+    text google_sub UK "nullable"
+    boolean email_verified
+    text provider "password or google"
+    jsonb profile "UserProfile fields"
+    text mcp_token UK
+    timestamptz created_at
+    timestamptz updated_at
+  }
+  twiggy_sessions {
+    text id PK
+    text account_id FK "cascade delete"
+    timestamptz expires_at "30-day TTL"
+    timestamptz created_at
+  }
+  twiggy_auth_tokens {
+    text token_hash PK "SHA-256 hash"
+    text account_id FK "cascade delete"
+    text kind "verify_email or reset_password"
+    timestamptz expires_at "24 h verify, 20 min reset"
+    timestamptz used_at "null until used"
+    timestamptz created_at
+  }
+  twiggy_user_state {
+    text account_id PK "cascade delete"
+    jsonb cart "single unlimited cart"
+    jsonb orders "orders with pricing and timeline"
+    timestamptz updated_at
+  }
+```
+
+- **Schema init:** `PostgresAuthDatabase.init()` runs `CREATE TABLE IF NOT EXISTS` (idempotent) on boot; on Vercel the cold-start hydration path (`ensureHydrated`) runs before any session lookup. If Postgres is unreachable, the server logs a warning and falls back to an in-memory `AuthDatabase` instead of crash-looping.
+- **Guest isolation:** guests never touch Postgres. A browser tab sends `x-guest-id: guest_…`; the server creates an ephemeral in-memory `UserProfile` (`name: "Guest"`, `diet: veg`, `city: Bengaluru`) and keeps cart/orders/chat only in that process. On serverless this lives in the warm instance handling the request, so a cold start or another instance starts a fresh guest session.
+- **Signed-in persistence:** accounts are loaded into the in-memory store on cold start; every signed-in mutation writes a `twiggy_user_state` snapshot (`cart`, `orders`) plus account/session updates. The persistence middleware awaits `persistStateNow` before ending a mutating HTTP response so Vercel cannot freeze the function mid-save.
+- **Read-only catalogue:** seeded in memory from `data/restaurants.json` (120; exact IDs `R001`–`R120`), `data/dishes.json` (3,000; exact IDs `D0001`–`D3000`; each dish carries an `image` path), `data/image_manifest.json` (46 shared local WebP thumbnails in `web/public/images/`) and `data/intents.json` (40 eval cases).
+
+### Core domain entities (`server/src/lib/types.ts`)
+
+| Entity | Key fields | Notes |
+|---|---|---|
+| `Restaurant` | `id`, `name`, `city`, `lat`/`lng`, `is_open`, `sanitized_description`, `injection_detected` | Raw description sanitized at seed time; the 8 poisoned entries are logged as `SecurityEvent`s |
+| `Dish` | `id`, `restaurant_id`, `name`, `veg_type`, `jain_friendly`, `spice_level`, `allergens[]`, `price`, `prep_minutes`, `image` | Distance, ETA, interstate flag/fee and `is_safe_for_user` are computed per request against the active address/profile |
+| `UserProfile` / `SavedAddress` | `id`, `name`, `email`, `diet`, `allergens[]`, `city`, `budget`, `addresses[]`, `active_address_id`, `mcp_token` | Delivery address is locked to saved `addresses[]`; restaurant text can never change it |
+| `CartItem` / `CartView` | `dish_id`, `quantity`, per-restaurant groups, `PricingBreakdown`, `safety_warnings`, `interstate_warnings` | Unlimited multi-restaurant cart; pricing is always recomputed server-side |
+| `Order` | `id`, `user_id`, `idempotency_key`, `items[]`, `pricing`, `delivery_address`, `status`, `timeline[]`, `rider_*`, `auto_simulate` | Status simulator advances on a timer and lazily via `advanceDueOrders()` on order reads |
+| `ConfirmationQuote` | HMAC `confirmation_token` (10-min expiry, nonce, `cart_hash`), `pricing`, `requires_high_value_confirm`, `requires_interstate_confirm` | Never persisted; re-verified and consumed by `place_order` |
+| `SecurityEvent` / `ToolTrace` | reason, severity, action taken, tool name, args, latency, status | Exposed via `/api/demo/security-log` and the collapsible **Details** panel in chat |
+
 ## Key Design Decisions
 
 ### 1. Single Source of Truth Over Authenticated MCP
 - The **Twiggy MCP Server** (`/mcp`) uses stateless `StreamableHTTPServerTransport` (`enableJsonResponse: true`, `sessionIdGenerator: undefined`), creating a fresh `McpServer` instance scoped strictly to the authenticated user resolved from `Authorization: Bearer <token>`.
 - Stateless transport ensures clean horizontal scaling and zero dropped sessions across container restarts on Render, Railway, or Fly.io.
-- **Genie's own chat agent** (`server/src/agent/genie.ts`) does *not* bypass MCP by calling store functions directly — it invokes the live `/mcp` HTTP endpoint via `TwiggyMcpHttpClient` using the user's Bearer token, guaranteeing identical auth, schemas, and safety enforcement for both first-party and third-party assistants.
+- **Genie's own chat agent** (`server/src/agent/genie.ts`) does *not* bypass MCP by calling store functions directly — it invokes `/mcp` via `TwiggyMcpHttpClient` using the user's Bearer token (HTTP in local/Render mode, the SDK's `InMemoryTransport` to the same `McpServer` when `VERCEL` is set), guaranteeing identical auth, schemas, and safety enforcement for both first-party and third-party assistants.
 
 ### 2. Shared Commerce & Safety Core (`server/src/lib/commerce.ts`)
 Both the REST API and all 14 MCP tools call the exact same domain layer so safety rules cannot drift:
@@ -114,3 +177,24 @@ Uses Server-Sent Events (SSE) with typed event frames:
 - `server/tests/twiggy.test.ts` uses Node's built-in test runner (`node --test`) to verify dataset integrity, all 8 neutralized injections, `401` auth enforcement, `R001`/`D0001` contract, closed restaurant `R013` rejection, confirmation gates, idempotent replay, and > ₹2,000 protection.
 - `server/tests/genie.test.ts` covers deterministic intent parsing (quantity, budget, ETA, allergens, restaurant refs) and centralized environment defaults without booting a server.
 - `server/src/eval/runEval.ts` boots an ephemeral server and executes all **40 intents** in `data/intents.json` end-to-end against `/mcp`, writing a structured `eval-report.json`.
+
+---
+
+## Trade-offs & Known Limitations
+
+| Decision | Why we chose it | Cost / trade-off |
+|---|---|---|
+| **Stateless MCP server** — a fresh `McpServer` per request with `sessionIdGenerator: undefined` | Any instance can serve any tool call; restarts and deploys drop no MCP sessions; works on serverless | The server object is rebuilt per call; no long-lived MCP session or server-initiated notifications; user state comes from the authenticated token + store/Postgres |
+| **Genie → MCP over HTTP locally/Render, in-process transport on Vercel** (`VERCEL` / `TWIGGY_MCP_INPROCESS`) | Keeps identical MCP schemas, auth and safety checks for the web agent and external assistants while avoiding a Vercel function calling its own public URL | Two transport paths to maintain; the in-process path is covered by tests/eval and the local Vercel-mode smoke tests and must be rechecked when MCP tools change |
+| **In-memory commerce store with Postgres snapshots** (`twiggy_accounts` + `twiggy_user_state`) | Fast deterministic pricing/ETA/safety across REST, MCP and Genie; Postgres only stores durable account and state snapshots | Cold starts hydrate all accounts from Postgres; guest state is deliberately memory-only and per warm serverless instance; signed-in writes must be awaited before the response ends on Vercel |
+| **JSONB cart/orders snapshot instead of normalized order/item tables** | Simple transactional per-account state, identical behaviour on Render and Neon, fewer migrations | Whole state is rewritten per mutation; no SQL analytics across order items — acceptable at demo scale |
+| **Optional Gemini polishing with deterministic agent fallback** | Natural replies when `GEMINI_API_KEY` is present; live demo and eval still work with zero key, quota or network dependency | Two response modes to maintain; the LLM adds latency/cost when enabled and must never be trusted for facts, prices or confirmation — those stay locked to MCP results |
+| **Two-step HMAC confirmation** (`prepare_order` → `place_order`, 10-min token, single-use nonce) | An LLM or poisoned restaurant description cannot place an order silently; tamper-evident and stateless | Requires an extra user turn; the used-nonce set is in-memory, so cross-instance replay protection also depends on the cart-hash binding and idempotency key; orders > ₹2,000 and interstate carts need additional explicit flags |
+| **Per-restaurant delivery pricing with estimated road distance** | Transparent and consistent everywhere: ₹29 local (free at ₹500+ per restaurant), interstate `max(₹99, round(road_km × ₹1.5))`, 5% GST | Interstate fees can dwarf small orders and long transit reduces taste/hotness (hence the warning + “I proceed” gate); `road_km` is estimated from Haversine × winding factor, not live traffic |
+| **Order-status simulator: timer + lazy `advanceDueOrders()` on reads** | Works on long-lived Render containers and on serverless where background timers are frozen | On serverless, status may advance on the next read rather than at the exact second; rider data is simulated, with a fixed placeholder phone `+91 00000 00000` |
+| **46 shared local WebP thumbnails for 3,000 dishes** | Small repo/bundle, fast local loads, offline fallback, no external image CDN dependency | Dish variants share imagery, so visual variety is approximate |
+| **Email via Gmail SMTP (587 STARTTLS) or Resend** | Real verification/reset email works from both Vercel and Render without extra infrastructure | Gmail needs an app password and has sending limits; Resend with a verified domain is more reliable for production |
+| **Instant sign-in with email verification banner** | Reviewers can try the app immediately without waiting for an email; verification/reset links use single-use hashed tokens | Unverified accounts see a reminder banner and cannot recover a password until email is verified |
+| **Two deploy targets: Vercel serverless + Neon, Render Docker + Postgres** | Vercel gives zero-ops auto-deploy and CDN static hosting; Render gives a long-lived container with timers | Guest state is per instance on Vercel; Vercel function duration is capped at 60 s (`vercel.json`); behavior must be kept in sync across both |
+
+**Known limitations (not implemented):** bonus features — voice ordering, Hinglish intent handling, group orders via shared link, and time-of-day/weather suggestions — are not implemented (plans in `PROJECT_BRIEF.md`). Google OAuth is coded but not configured on the live Vercel deployment. Orders are simulated (no payment gateway), and guest carts/orders are intentionally not persisted.

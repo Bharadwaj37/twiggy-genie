@@ -82,9 +82,19 @@
 
 ---
 
-## Demo Accounts & MCP Tokens
+## Test Logins & Demo MCP Tokens
 
-Demo profiles are still available for MCP testing via their bearer tokens:
+### Web app (live: <https://twiggy-genie1.vercel.app>)
+
+| Login | Credentials | Notes |
+|-------|-------------|-------|
+| Live demo account | `demo@twiggygenie.app` / `TwiggyDemo#2026` | Pre-created, email-verified account stored in the live Neon Postgres database. Use it to test the signed-in greeting, persistent cart/orders and chat history. Please don't store personal data in this shared demo account. |
+| Guest mode | No sign-in | Memory-only (`x-guest-id`): reloading starts fresh and nothing is written to browser storage or Postgres. |
+| New account | In-app **Create account** (email + password, min 8 chars) or Google (when configured) | Instant sign-in; real verification/reset emails are delivered via the configured provider. |
+
+### Demo profiles & MCP bearer tokens (`/mcp`)
+
+Demo profiles are available for MCP testing via their bearer tokens (these demo tokens are intentionally public and only expose the seeded demo profiles):
 
 | User | City | Diet | Blocked Allergens | Demo Bearer Token |
 |------|------|------|-------------------|-------------------|
@@ -94,6 +104,32 @@ Demo profiles are still available for MCP testing via their bearer tokens:
 | Ananya Deshmukh | Pune | `veg` | `dairy` | `twg_u_ananya_demo_2026` |
 
 *(Signed-in customers get a private token shown in **Connect an assistant** and can rotate it there or via `POST /api/mcp/rotate-token`.)*
+
+---
+
+## API & MCP Contract (exact paths & tool names)
+
+All paths and tool names below are unchanged from the build contract and verified in code and against the live deployment.
+
+**HTTP endpoints**
+
+| Method & path | Purpose |
+|---------------|---------|
+| `GET /health` | Service health, dataset counts, MCP tool count, LLM mode |
+| `GET /api/auth/config` | Whether Google sign-in and email delivery are enabled, and which email provider is active |
+| `POST /api/auth/register` · `login` · `logout` · `forgot-password` · `reset-password` · `verify-email` · `resend-verification` · `GET /api/auth/me` | Account, session and email flows under `/api/auth/*` |
+| `GET /api/restaurants` · `GET /api/restaurants/:id/menu` · `GET /api/dishes` | Catalogue, menu and cross-restaurant dish search |
+| `GET /api/cart` · `POST /api/cart/items` · `PATCH /api/cart/items/:dishId` · `DELETE /api/cart` | Cart view and edits |
+| `POST /api/orders/prepare` · `POST /api/orders` · `GET /api/orders` · `GET /api/orders/:orderId` · `POST /api/orders/:orderId/advance` · `POST /api/orders/:orderId/toggle-sim` · `POST /api/orders/:orderId/cancel` | Gated checkout, orders and order-status simulator |
+| `GET /api/profile` · `PATCH /api/profile` · `GET /api/mcp/tools` · `POST /api/mcp/rotate-token` | Profile, MCP info and token rotation |
+| `POST /api/chat` | Genie streaming chat (SSE) |
+| `POST /mcp` | Remote MCP server (Streamable HTTP JSON-RPC, Bearer auth) |
+
+**MCP tool names (14, exact)**
+
+`get_user_profile`, `update_user_preferences`, `search_restaurants`, `get_menu`, `search_dishes`, `get_cart`, `add_to_cart`, `update_cart_item`, `clear_cart`, `prepare_order`, `place_order`, `get_order_status`, `list_orders`, `cancel_order`
+
+Dataset IDs are also preserved exactly: `R001`–`R120` for restaurants and `D0001`–`D3000` for dishes (120 restaurants, 3,000 dishes, 40 eval intents in `data/`).
 
 ---
 
@@ -238,6 +274,51 @@ This repo also ships a Vercel setup: `vercel.json` + `api/index.js`. Vercel buil
 
 ---
 
+## Feature Status
+
+**Live deployment:** <https://twiggy-genie1.vercel.app> (Vercel serverless + Neon Postgres). Docker + Render remains supported via `Dockerfile` and `render.yaml`.
+
+| Area | Feature | Status |
+|------|---------|--------|
+| Core | Twiggy Commerce REST API seeded from `data/` (120 restaurants, 3,000 dishes, exact IDs) | ✅ Done |
+| Core | Remote MCP server over Streamable HTTP (`POST /mcp`), per-user Bearer auth, 14 tools kept exactly | ✅ Done |
+| Core | Genie web app: SSE streaming chat, rich dish cards, confirmation card, live cart/order tracker, catalogue browser | ✅ Done |
+| Safety | Indirect prompt-injection sanitizer for the 8 poisoned restaurant descriptions + untrusted-data envelopes | ✅ Done |
+| Safety | Two-step gated checkout: HMAC confirmation token, single-use nonce, > ₹2,000 double confirmation, interstate "I proceed" gate, idempotency keys | ✅ Done |
+| Orders | Order-status simulator (`PLACED → CONFIRMED → PREPARING → OUT_FOR_DELIVERY → DELIVERED`) with auto-advance and manual controls | ✅ Done |
+| Accounts | Email/password accounts, scrypt hashing, HTTP-only 30-day sessions, real Gmail/SMTP/Resend verification + reset emails | ✅ Done |
+| Accounts | Guest mode (memory-only `x-guest-id`, nothing saved) and signed-in Postgres persistence for profile/cart/orders/chat | ✅ Done |
+| Accounts | Google OAuth sign-in | ✅ Implemented — off on the current live deployment until `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` are set |
+| Cart & pricing | Unlimited multi-restaurant cart; ₹29 per restaurant (free at ₹500+ per restaurant); interstate `max(₹99, round(road_km × ₹1.5))` never waived, with taste/hotness warning and explicit consent; 5% GST; rules shown on home, catalogue, cart, confirmation and chat | ✅ Done |
+| UI | Warm Editorial + Midnight Craving design, dark mode, mobile header parity (city, diet, catalogue, connect, theme, account), Back closes overlays | ✅ Done |
+| Imagery | 46 local WebP thumbnails mapped to all 3,000 dishes, lazy-loaded with local fallback; missing `/images/*` / `/assets/*` return JSON 404 | ✅ Done |
+| Quality | `npm run typecheck`, 37 automated tests, `npm run build`, 40/40 intent eval over live HTTP `/mcp` | ✅ Passing |
+| Deployment | Vercel serverless function (`api/index.js`, `vercel.json`) + Neon Postgres; Render Docker + Postgres blueprint | ✅ Done |
+| Bonus | Voice ordering (speech in and out) | ❌ Not implemented (plan in `PROJECT_BRIEF.md`) |
+| Bonus | Hinglish conversation support | ❌ Not implemented (common dish spelling variants are normalized only) |
+| Bonus | Group orders via shared link | ❌ Not implemented (only a static quantity starter prompt exists) |
+| Bonus | Time-of-day / weather suggestions | ❌ Not implemented (starter prompts are static) |
+
+---
+
+## AI Usage Log
+
+**AI inside the product**
+
+- **Genie chat (`POST /api/chat`)**: when `GEMINI_API_KEY` is set, Gemini (`GEMINI_MODEL`, default `gemini-2.5-flash`) is used to understand requests and polish replies. Every catalogue lookup, cart edit, price calculation, safety check and order action is executed through the authenticated MCP tools, so the LLM cannot invent dishes, prices or bypass confirmation gates.
+- **Deterministic fallback**: if no API key is configured or the upstream LLM times out, the built-in intent parser + MCP agent answers and acts on its own. The 40-intent eval runs the same Genie agent against the live HTTP `/mcp` endpoint.
+- **Guardrails for AI inputs**: restaurant descriptions are sanitized before reaching any LLM, restaurant notes are wrapped as untrusted data, closed-store/diet/allergen rules run server-side, and `place_order` only accepts a server-issued HMAC confirmation token plus explicit confirmation flags.
+- **No training on customer data**: chat history is only stored for signed-in accounts in their Postgres state; guest chats are memory-only and never persisted.
+
+**AI in development**
+
+- Built with an agentic coding assistant (**OpenCode**) used as a pair-programmer for scaffolding, feature implementation, debugging, writing tests/eval cases, documentation and deployment setup. Automated commits use the `Twiggy Genie Builder <builder@twiggy.local>` git identity; repository-link and deployment commits were made as `Bharadwaj37`.
+- The human author set the requirements, reviewed behaviour in the browser, and owns the final code. Every AI-assisted change was checked with `npm run typecheck`, `npm test` (37/37), `npm run build`, `npm run eval` (40/40), plus live smoke tests on the Vercel deployment (signup → Gmail verification email, login, cart persisted in Neon, guest chat, MCP auth).
+- AI assistants were never given secrets to commit; all credentials live only in local `.env` / `.env.local` files (git-ignored) or the Vercel/Render environment variable settings. Repository history was scanned for leaked keys, passwords and tokens before submission.
+- **Test data exception**: the `demo@twiggygenie.app` account and the four demo MCP bearer tokens documented above are intentionally public test credentials seeded for evaluation.
+
+---
+
 ## Project Structure
 
 ```text
@@ -267,8 +348,11 @@ twiggy-genie/
 │       ├── auth.test.ts     # Accounts, sessions, email tokens, guest mode, multi-restaurant cart + interstate charges
 │       └── genie.test.ts    # Intent parsing & config unit tests
 ├── web/                     # React 19 + Vite + Tailwind v4 Genie Web App
-├── Dockerfile
-├── render.yaml
-├── ARCHITECTURE.md
+├── api/index.js             # Vercel serverless entrypoint (wraps server/dist/index.js)
+├── vercel.json              # Vercel build, rewrites and function config
+├── Dockerfile               # Render / container deployment
+├── render.yaml              # Render web service + Postgres blueprint
+├── ARCHITECTURE.md          # System diagram, data model, design decisions, trade-offs
+├── PROJECT_BRIEF.md         # Short project brief, requirement checklist, bonus status
 └── README.md
 ```
