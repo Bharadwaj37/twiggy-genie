@@ -9,7 +9,7 @@ import { runGenieAgent } from "./agent/genie.js";
 import {
   attachSession,
   ensureHydrated,
-  persistStateAfterMutation,
+  persistStateNow,
   resolveRequestUser,
   type AuthedRequest,
 } from "./lib/auth.js";
@@ -25,6 +25,27 @@ import {
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+
+/**
+ * The MCP endpoint Genie's agent calls. Locally/Docker this is the same server's
+ * loopback port; on Vercel there is no listening port inside a function, so
+ * fall back to the deployment's public HTTPS URL (the agent normally uses the
+ * in-process MCP transport there — see mcp/client.ts).
+ */
+function resolveMcpEndpoint(req: Request): string {
+  const explicit = process.env.TWIGGY_INTERNAL_MCP_URL?.trim();
+  if (explicit) return explicit;
+  if (process.env.VERCEL) {
+    const host =
+      (process.env.VERCEL_URL || req.get("host") || "localhost:3000")
+        .replace(/^https?:\/\//, "")
+        .replace(/\/+$/, "");
+    return `https://${host}/mcp`;
+  }
+  const port = Number(process.env.PORT || 3000);
+  const actualPort = req.socket.localPort || port;
+  return `http://127.0.0.1:${actualPort}/mcp`;
+}
 
 export function createApp() {
   const app = express();
@@ -61,12 +82,28 @@ export function createApp() {
   app.use(attachSession);
 
   // Persist carts/orders for real accounts after any mutating API or MCP request.
+  // On serverless (Vercel) the function can freeze as soon as the response ends,
+  // so hold the end of the response until the Postgres write has completed.
   app.use((req: AuthedRequest, res: Response, next) => {
-    if (["POST", "PATCH", "PUT", "DELETE"].includes(req.method)) {
-      res.on("finish", () => {
-        if (res.statusCode < 400) persistStateAfterMutation(req.sessionUserId);
-      });
+    if (!["POST", "PATCH", "PUT", "DELETE"].includes(req.method)) {
+      next();
+      return;
     }
+    const originalEnd = res.end.bind(res) as (...args: unknown[]) => Response;
+    let ending = false;
+    (res as unknown as { end: (...args: unknown[]) => Response }).end = (...args: unknown[]) => {
+      if (ending) return res;
+      ending = true;
+      const userId = req.persistUserId ?? req.sessionUserId;
+      if (res.statusCode >= 400 || !userId) {
+        originalEnd(...args);
+        return res;
+      }
+      void persistStateNow(userId).finally(() => {
+        originalEnd(...args);
+      });
+      return res;
+    };
     next();
   });
 
@@ -133,9 +170,7 @@ export function createApp() {
     res.setHeader("Connection", "keep-alive");
     res.flushHeaders?.();
 
-    const port = Number(process.env.PORT || 3000);
-    const actualPort = req.socket.localPort || port;
-    const localMcpUrl = `http://127.0.0.1:${actualPort}/mcp`;
+    const localMcpUrl = resolveMcpEndpoint(req);
 
     const sendEvent = (type: string, data: unknown) => {
       res.write(`event: ${type}\n`);

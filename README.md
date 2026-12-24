@@ -214,6 +214,30 @@ This repo ships with a multi-stage `Dockerfile`, a `render.yaml` Blueprint, and 
 
 ---
 
+## Deploy on Vercel (Serverless)
+
+This repo also ships a Vercel setup: `vercel.json` + `api/index.js`. Vercel builds the React app to `web/dist` as static files and runs the Express Commerce API, MCP server and Genie chat in one Node.js function (`api/index.js`, which wraps `server/dist/index.js`).
+
+1. Push `main` to GitHub, then in Vercel **Add New → Project → Import** `Bharadwaj37/twiggy-genie` (Root Directory: repo root). `vercel.json` sets the build command (`npm run build`), output directory (`web/dist`) and rewrites `/api/*`, `/mcp` and `/health` to the function.
+2. Add a Postgres database (Neon, Supabase or Vercel Marketplace Postgres) and set `DATABASE_URL` — use the **pooled** connection string. Signed-in accounts, carts and orders persist there; TLS is enabled automatically for non-local hosts on Vercel.
+3. In **Settings → Environment Variables** set:
+   - `TOKEN_SECRET` and `MCP_REQUIRE_AUTH=true`
+   - `PUBLIC_BASE_URL` — optional; derived from `VERCEL_PROJECT_PRODUCTION_URL` / `VERCEL_URL` when omitted (set it when using a custom domain)
+   - `GEMINI_API_KEY` + `GEMINI_MODEL` — optional LLM polishing
+   - Email: `GMAIL_USER` + `GMAIL_APP_PASSWORD` (STARTTLS port 587; Vercel blocks only port 25) **or** `RESEND_API_KEY` + `EMAIL_FROM` (HTTP API, most reliable on serverless)
+   - Optional Google sign-in: `GOOGLE_CLIENT_ID` + `GOOGLE_CLIENT_SECRET` with redirect URI `<PUBLIC_BASE_URL>/api/auth/google/callback`
+4. **Deploy**. Verify `GET /health` returns `{"status":"ok",...}` and `GET /api/auth/config` shows `email_enabled: true` with your provider.
+5. Point MCP clients at `https://<your-domain>/mcp` with the same per-user Bearer tokens.
+
+**Serverless notes**
+
+- Genie’s agent uses the same MCP server over the SDK’s in-memory transport when `VERCEL` is set (`TWIGGY_MCP_INPROCESS`, default on for Vercel, can force `true`/`false`). Tool calls therefore stay inside one function instance while keeping identical MCP schemas and safety checks. External clients still call `POST /mcp` over Streamable HTTP.
+- Signed-in cart/order writes are awaited **before** a mutating response ends, so they complete before Vercel freezes the function. Order status also advances lazily on reads, so the simulator works without long-lived timers.
+- `POST /api/chat` streams SSE from the Node.js runtime; `maxDuration` is 60 s in `vercel.json`.
+- Guest state is memory-only by design. On serverless it lives in whichever warm instance handles the request, so a cold start or another instance begins a fresh guest session — sign in for a cart that follows you across instances.
+
+---
+
 ## Project Structure
 
 ```text

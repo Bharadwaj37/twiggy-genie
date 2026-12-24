@@ -1141,12 +1141,14 @@ export function placeOrder(
 }
 
 export function listUserOrders(user: UserProfile): Order[] {
+  store.advanceDueOrders();
   return Array.from(store.orders.values())
     .filter((o) => o.user_id === user.id)
     .sort((a, b) => b.created_at.localeCompare(a.created_at));
 }
 
 export function getUserOrder(user: UserProfile, orderId: string): Order | null {
+  store.advanceDueOrders();
   const order = store.orders.get(orderId.toUpperCase());
   if (!order || order.user_id !== user.id) return null;
   return order;

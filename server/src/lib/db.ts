@@ -221,11 +221,20 @@ class PostgresAuthDatabase implements AuthDatabase {
   private pool: Pool;
 
   constructor(connectionString: string) {
+    const isLocalDb =
+      connectionString.includes("localhost") || connectionString.includes("127.0.0.1");
     const needsSsl =
-      process.env.PGSSLMODE === "require" || connectionString.includes("sslmode=require");
+      process.env.PGSSLMODE !== "disable" &&
+      (process.env.PGSSLMODE === "require" ||
+        connectionString.includes("sslmode=require") ||
+        // Hosted Postgres used from serverless (Neon, Supabase, Vercel Postgres)
+        // almost always requires TLS even when the URL omits sslmode.
+        (Boolean(process.env.VERCEL) && !isLocalDb));
     this.pool = new Pool({
       connectionString,
-      max: 5,
+      // Serverless functions can scale to many concurrent instances; keep each
+      // instance's pool tiny and pair with a pooled connection string.
+      max: process.env.VERCEL ? 2 : 5,
       ...(needsSsl ? { ssl: { rejectUnauthorized: false } } : {}),
     });
   }

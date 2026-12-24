@@ -35,8 +35,19 @@ export function getAllowedOrigins(): string[] | null {
 }
 
 export function getPublicBaseUrl(): string {
-  return (
-    process.env.PUBLIC_BASE_URL?.replace(/\/+$/, "") ||
-    `http://localhost:${process.env.PORT || 3000}`
-  );
+  const configured = process.env.PUBLIC_BASE_URL?.trim().replace(/\/+$/, "");
+  if (configured) return configured;
+  // Vercel exposes the stable production domain and the per-deployment URL as
+  // bare hostnames. Use them so email links, OAuth redirects and same-origin
+  // checks point at the deployment even when PUBLIC_BASE_URL is not set.
+  const vercelHost = (
+    process.env.VERCEL_PROJECT_PRODUCTION_URL ||
+    process.env.VERCEL_URL ||
+    ""
+  )
+    .trim()
+    .replace(/^https?:\/\//, "")
+    .replace(/\/+$/, "");
+  if (vercelHost) return `https://${vercelHost}`;
+  return `http://localhost:${process.env.PORT || 3000}`;
 }

@@ -16,7 +16,7 @@ import {
   updateCartItem,
   updateUserPreferences,
 } from "../lib/commerce.js";
-import { persistStateAfterMutation, syncAccountProfile } from "../lib/auth.js";
+import { syncAccountProfile } from "../lib/auth.js";
 import { store } from "../lib/store.js";
 import type { Allergen, City, Diet, UserProfile } from "../lib/types.js";
 
@@ -580,12 +580,13 @@ export async function handleMcpPost(req: Request, res: Response): Promise<void> 
       enableJsonResponse: true,
     });
 
+    // The app-level response wrapper persists this user's cart/orders before
+    // the response ends (state is saved by persistStateNow in index.ts).
+    (req as Request & { persistUserId?: string }).persistUserId = user.id;
+
     res.on("close", () => {
       void transport.close();
       void server.close();
-    });
-    res.on("finish", () => {
-      if (res.statusCode < 400) persistStateAfterMutation(user.id);
     });
 
     await server.connect(transport);

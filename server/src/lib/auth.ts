@@ -17,6 +17,8 @@ const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 export interface AuthedRequest extends Request {
   sessionUserId?: string;
+  /** Set by the MCP route (Bearer auth) so state is persisted before the response ends. */
+  persistUserId?: string;
 }
 
 export function requireSessionAuth(): boolean {
@@ -117,6 +119,9 @@ export async function attachSession(
   next: NextFunction
 ): Promise<void> {
   try {
+    // On serverless cold starts there is no "listen after hydrate" boot step,
+    // so make sure Postgres accounts are loaded before resolving the session.
+    await ensureHydrated();
     const sid = parseCookies(req)[SESSION_COOKIE];
     if (sid) {
       const session = await getAuthDb().getSession(sid);
@@ -323,9 +328,13 @@ export async function syncAccountProfile(userId: string): Promise<void> {
 
 const persistQueue = new Map<string, Promise<void>>();
 
-/** Persist cart + orders after any mutating request finishes, serialized per user. */
-export function persistStateAfterMutation(userId: string | undefined): void {
-  if (!userId) return;
+/**
+ * Persist cart + orders for a real account, serialized per user. Returns a
+ * promise so serverless handlers can await the write before the response ends
+ * (Vercel may freeze the function as soon as the response is sent).
+ */
+export function persistStateNow(userId: string | undefined): Promise<void> {
+  if (!userId) return Promise.resolve();
   const previous = persistQueue.get(userId) ?? Promise.resolve();
   const next = previous
     .catch(() => {})
@@ -342,6 +351,12 @@ export function persistStateAfterMutation(userId: string | undefined): void {
       }
     });
   persistQueue.set(userId, next);
+  return next;
+}
+
+/** Fire-and-forget variant used by the local/Docker server's finish hook. */
+export function persistStateAfterMutation(userId: string | undefined): void {
+  void persistStateNow(userId);
 }
 
 export function hashToken(raw: string): string {

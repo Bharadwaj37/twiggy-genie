@@ -4,7 +4,7 @@ Food ordering from any AI assistant, built on a real commerce API and a remote, 
 
 - **Repo:** <https://github.com/Bharadwaj37/twiggy-genie> (public)
 - **Docs:** [README.md](./README.md) · [ARCHITECTURE.md](./ARCHITECTURE.md)
-- **Live stack:** Docker + Render + Postgres (`render.yaml`, `Dockerfile`)
+- **Live stack:** Docker + Render + Postgres (`render.yaml`, `Dockerfile`), or serverless on Vercel (`vercel.json`, `api/index.js`) + hosted Postgres
 
 ---
 

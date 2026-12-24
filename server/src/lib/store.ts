@@ -633,18 +633,27 @@ class TwiggyStore {
     return { ok: true, order };
   }
 
+  /**
+   * Advance active auto-simulated orders whose last update is at least 12s old.
+   * Called by the interval timer on a long-running server AND lazily on order
+   * reads, so the simulator still moves on serverless hosts where timers are
+   * frozen between invocations.
+   */
+  public advanceDueOrders(now = Date.now()): void {
+    for (const order of this.orders.values()) {
+      if (!order.auto_simulate) continue;
+      if (order.status === "DELIVERED" || order.status === "CANCELLED") continue;
+      const lastUpdate = new Date(order.updated_at).getTime();
+      if (now - lastUpdate >= 12000) {
+        this.advanceOrderStatus(order.id);
+      }
+    }
+  }
+
   private startSimulator(): void {
     // Advance auto-simulated active orders every 12 seconds for live tracking demos
     this.simulatorTimer = setInterval(() => {
-      const now = Date.now();
-      for (const order of this.orders.values()) {
-        if (!order.auto_simulate) continue;
-        if (order.status === "DELIVERED" || order.status === "CANCELLED") continue;
-        const lastUpdate = new Date(order.updated_at).getTime();
-        if (now - lastUpdate >= 12000) {
-          this.advanceOrderStatus(order.id);
-        }
-      }
+      this.advanceDueOrders();
     }, 3000);
     this.simulatorTimer.unref();
   }
