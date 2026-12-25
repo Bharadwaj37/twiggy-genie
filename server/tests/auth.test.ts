@@ -672,6 +672,90 @@ describe("Real account authentication", () => {
     assert.equal(cart.item_count, 0);
   });
 
+  it("runs Hinglish and Telugu voice commands through the same cart actions", async () => {
+    const guestHeaders = {
+      "Content-Type": "application/json",
+      "x-guest-id": "guest_test_multilingual_voice",
+    };
+    await request("/api/cart", { method: "DELETE", headers: guestHeaders });
+
+    const say = async (message: string, language?: "en" | "hinglish" | "te") => {
+      const res = await fetch(`${baseUrl}/api/chat`, {
+        method: "POST",
+        headers: guestHeaders,
+        body: JSON.stringify({ message, ...(language ? { language } : {}) }),
+      });
+      assert.equal(res.status, 200);
+      const stream = await res.text();
+      const reply = [...stream.matchAll(/event: token\ndata: (.*)\n\n/g)]
+        .map((m) => JSON.parse(m[1]))
+        .join("");
+      return { stream, reply };
+    };
+    const cartNow = async () =>
+      (await request("/api/cart", { headers: guestHeaders })).json as {
+        item_count: number;
+        items: Array<{ name: string }>;
+      };
+
+    // Hinglish voice command: add masala dosa to the cart.
+    const add = await say("masala dosa cart me dalo", "hinglish");
+    const afterAdd = await cartNow();
+    assert.ok(afterAdd.item_count > 0, add.reply);
+    assert.ok(afterAdd.items.every((i) => /masala dosa/i.test(i.name)));
+    assert.match(add.stream, /event: confirmation_quote/);
+
+    // Hinglish voice command: show my cart.
+    const show = await say("mera cart dikhao", "hinglish");
+    assert.match(show.reply, /current cart/i);
+
+    // Telugu script voice command: remove the dish from the cart again.
+    const remove = await say("మసాలా దోస కార్ట్ నుండి తీసేయండి", "te");
+    assert.match(remove.reply, /Removed/i);
+    assert.equal((await cartNow()).item_count, 0);
+
+    // Telugu script voice command: clear cart.
+    const clear = await say("నా కార్ట్ ఖాళీ చేయండి", "te");
+    assert.match(clear.reply, /cleared your cart/i);
+
+    // Telugu romanised voice command triggers the interstate pause, and a
+    // Hinglish "haan proceed karo" confirms it exactly like typed "I proceed".
+    const interstate = await say("paneer biryani cart lo veyandi", "te");
+    assert.match(interstate.reply, /taste and hotness/i);
+    assert.match(interstate.reply, /I proceed/i);
+    assert.equal((await cartNow()).item_count, 0);
+
+    const proceed = await say("haan proceed karo", "hinglish");
+    assert.match(proceed.stream, /event: cart/);
+    const afterProceed = await cartNow();
+    assert.ok(afterProceed.item_count > 0);
+    assert.ok(
+      afterProceed.items.every((i) => /paneer/i.test(i.name) && /biryani/i.test(i.name)),
+      `expected paneer biryani, got ${afterProceed.items.map((i) => i.name).join(", ")}`
+    );
+  });
+
+  it("validates the optional voice language hint on /api/chat", async () => {
+    const guestHeaders = {
+      "Content-Type": "application/json",
+      "x-guest-id": "guest_test_language_hint",
+    };
+    const ok = await fetch(`${baseUrl}/api/chat`, {
+      method: "POST",
+      headers: guestHeaders,
+      body: JSON.stringify({ message: "mera cart dikhao", language: "hinglish" }),
+    });
+    assert.equal(ok.status, 200);
+    await ok.text();
+
+    const bad = await request("/api/chat", {
+      method: "POST",
+      headers: guestHeaders,
+      body: JSON.stringify({ message: "hello", language: "fr" }),
+    });
+    assert.equal(bad.status, 400);
+  });
+
   it("adds the exact named dish and never substitutes a different dish", async () => {
     const guestHeaders = {
       "Content-Type": "application/json",

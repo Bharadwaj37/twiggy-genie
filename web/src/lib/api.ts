@@ -302,6 +302,7 @@ export async function streamChat(
   context?: {
     history?: Array<{ role: "user" | "assistant"; content: string }>;
     last_dish_ids?: string[];
+    language?: "en" | "hinglish" | "te";
   }
 ): Promise<void> {
   const res = await fetch("/api/chat", {
@@ -312,6 +313,7 @@ export async function streamChat(
       message,
       history: context?.history,
       last_dish_ids: context?.last_dish_ids,
+      language: context?.language,
     }),
   });
 

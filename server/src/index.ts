@@ -153,6 +153,8 @@ export function createApp() {
         .max(20)
         .optional(),
       last_dish_ids: z.array(z.string()).max(20).optional(),
+      // Optional voice reply-language hint (English / Hinglish / Telugu).
+      language: z.enum(["en", "hinglish", "te"]).optional(),
     });
     const parsed = schema.safeParse(req.body);
     if (!parsed.success) {
@@ -188,6 +190,7 @@ export function createApp() {
         {
           history: parsed.data.history,
           last_dish_ids: parsed.data.last_dish_ids,
+          language: parsed.data.language,
         }
       );
     } catch (err) {

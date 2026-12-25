@@ -30,6 +30,8 @@ import { Header } from "./components/Header";
 import { MarkdownLite } from "./components/MarkdownLite";
 import { PortalHero } from "./components/PortalHero";
 import { useBackToClose } from "./lib/useBackToClose";
+import { useVoiceCommands, type VoiceLanguage } from "./lib/useVoiceCommands";
+import { VoiceButton, VoicePanel } from "./components/VoiceButton";
 import { ProfileModal } from "./components/ProfileModal";
 import {
   api,
@@ -371,7 +373,11 @@ export default function App() {
     endRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, busy]);
 
-  const sendMessage = async (raw: string) => {
+  /**
+   * Sends a message through the Genie chat pipeline. Voice commands call this
+   * with the spoken language so replies can mirror it; typed messages omit it.
+   */
+  const sendMessage = async (raw: string, voiceLanguage?: VoiceLanguage) => {
     const text = raw.trim();
     if (!text || busyRef.current) return;
     busyRef.current = true;
@@ -502,7 +508,7 @@ export default function App() {
           pushToast("error", msg);
         },
       },
-      { history, last_dish_ids }
+      { history, last_dish_ids, language: voiceLanguage }
       );
     } catch (err) {
       const message =
@@ -520,6 +526,25 @@ export default function App() {
       inputRef.current?.focus();
     }
   };
+
+  // Voice commands: the final speech transcript is submitted through sendMessage
+  // exactly like typed text, so it hits the same /api/chat tools and safety rules.
+  const voiceInterruptKey = [
+    authOpen ? "auth" : "",
+    mobilePanelOpen ? "mobile" : "",
+    modal ?? "",
+    pendingInterstate ? "interstate" : "",
+    activeSessionId,
+  ].join("|");
+  const voice = useVoiceCommands({
+    onTranscript: (text, language) => {
+      void sendMessage(text, language);
+    },
+    busy,
+    interruptKey: voiceInterruptKey,
+    // Only signed-in accounts remember the voice language; guest mode stays in memory.
+    accountId: signedIn && me ? me.profile.id : null,
+  });
 
   const handleAddDish = async (dish: Dish, quantity = 1) => {
     setAddingDishId(dish.id);
@@ -1298,6 +1323,15 @@ export default function App() {
           {/* Composer */}
           <div className="border-t border-line bg-canvas/85 px-4 py-3 backdrop-blur-xl">
             <div className="mx-auto max-w-3xl">
+              <VoicePanel
+                listening={voice.listening}
+                transcript={voice.transcript}
+                notice={voice.notice}
+                language={voice.language}
+                onSelectLanguage={voice.setLanguage}
+                onCancel={voice.cancel}
+                onDismissNotice={voice.dismissNotice}
+              />
               <div className="flex items-end gap-2 rounded-[22px] border border-line bg-surface p-2 shadow-card transition-all focus-within:border-saffron/60 focus-within:ring-2 focus-within:ring-saffron/15">
                 <button
                   type="button"
@@ -1309,6 +1343,12 @@ export default function App() {
                 >
                   <Plus className="h-4.5 w-4.5" />
                 </button>
+                <VoiceButton
+                  listening={voice.listening}
+                  language={voice.language}
+                  disabled={busy}
+                  onToggle={voice.toggle}
+                />
                 <textarea
                   ref={inputRef}
                   rows={1}

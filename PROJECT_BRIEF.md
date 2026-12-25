@@ -57,6 +57,7 @@ Browser (Genie Web App)            External AI client (Claude, Cursor, ChatGPT, 
 - Catalogue browser, dish quick-view sheet, confirmation card, order tracker, accounts (sign-in/up/reset/verify), **guest mode** (memory only, `x-guest-id`, nothing stored), dietary preference selector (Veg / Non-veg / Egg / Jain) and city selector on both desktop and phone headers.
 - Local WebP dish imagery for all 3,000 dishes with lazy loading and a local fallback.
 - Phone/browser Back closes overlays (`useBackToClose`).
+- **Voice commands in English, Hinglish and Telugu:** mic button beside the composer's `+` symbol, language chips, live transcript and auto-submit through `POST /api/chat` (same pipeline/actions as typed text). `web/src/lib/useVoiceCommands.ts` + `web/src/components/VoiceButton.tsx` use the browser Web Speech API (`SpeechRecognition`); `server/src/agent/multilingual.ts` canonicalises English, romanised/Devanagari Hinglish and Telugu-script/romanised Telugu commands before the existing intent parser and MCP tools run.
 
 ---
 
@@ -69,18 +70,18 @@ Browser (Genie Web App)            External AI client (Claude, Cursor, ChatGPT, 
 | Genie web app: streaming chat, visible tool calls, live cart panel | Done | `web/src/App.tsx`, `web/src/components/CartPanel.tsx`, `server/src/agent/genie.ts` |
 | Public repo with `README.md` and `ARCHITECTURE.md` | Done | this repository |
 
-Verify locally: `npm run typecheck` · `npm test` (37/37) · `npm run build` · `npm run eval` (40/40 intents over live `/mcp`).
+Verify locally: `npm run typecheck` · `npm test` (47/47) · `npm run build` · `npm run eval` (40/40 intents over live `/mcp`).
 
 ---
 
 ## Bonus features — status
 
-These are listed in the brief as bonuses. **They are not implemented yet**; this section records what exists today and how each would fit the current architecture.
+These are listed in the brief as bonuses. This section records what exists today and how each fits the current architecture.
 
 | Bonus | Status | Notes / plan |
 |---|---|---|
-| Voice ordering (speech in and out) | Not implemented | Use the browser Web Speech API (`SpeechRecognition` for input, `speechSynthesis` for replies) behind a mic button in the chat composer; feed the transcript into the existing `POST /api/chat` stream and speak streamed `token` output. |
-| Hinglish | Not implemented | Chat already normalises common dish spelling variants (`bhajji → bhaji`, `biryami → biryani`, …) in `parseUserIntent`, but there is no Hinglish intent handling. Add Hinglish dish/intent synonyms to `genie.ts` (and let Gemini polish replies). |
+| Voice ordering (speech in and out) | **Speech in: done.** Speech out: not implemented | Mic button beside the composer's `+` symbol uses the browser Web Speech API (`SpeechRecognition` / `webkitSpeechRecognition`, Chrome/Edge/Safari over HTTPS) with English, Hinglish and Telugu language chips. The final transcript auto-submits through `POST /api/chat`, so spoken commands run the same actions as typed ones. Permission/no-speech/offline/unsupported-browser errors show dismissible notices. Guests store nothing in `localStorage`; signed-in accounts remember their voice language per account. Reply speech via `speechSynthesis` is not included. |
+| Hinglish (and Telugu) | **Done** | `server/src/agent/multilingual.ts` canonicalises English, romanised + Devanagari Hinglish, and Telugu-script + romanised Telugu commands into the existing English-like command text consumed by `parseUserIntent` / the Genie agent. The optional `language` hint on `/api/chat` makes the Gemini reply-polish layer answer in Hinglish or Telugu (deterministic fallback replies stay English while actions still work in all three languages). |
 | Group orders via shared link | Not implemented | A “Group order” starter prompt exists (`10 paneer biryanis for the office`), but it is only a quantity prompt, not a shared cart. Would need a `group_sessions` table in `db.ts`, a join link route, and shared-cart events over SSE. |
 | Suggestions by time of day or weather | Not implemented | Starter prompts are static. Would add a small server-side suggestion endpoint that uses the current hour (breakfast/lunch/dinner) and an optional weather lookup to pick cuisine/dish filters for the home hero. |
 

@@ -177,6 +177,37 @@ Uses Server-Sent Events (SSE) with typed event frames:
 - `server/tests/twiggy.test.ts` uses Node's built-in test runner (`node --test`) to verify dataset integrity, all 8 neutralized injections, `401` auth enforcement, `R001`/`D0001` contract, closed restaurant `R013` rejection, confirmation gates, idempotent replay, and > ₹2,000 protection.
 - `server/tests/genie.test.ts` covers deterministic intent parsing (quantity, budget, ETA, allergens, restaurant refs) and centralized environment defaults without booting a server.
 - `server/src/eval/runEval.ts` boots an ephemeral server and executes all **40 intents** in `data/intents.json` end-to-end against `/mcp`, writing a structured `eval-report.json`.
+- `server/tests/auth.test.ts` covers accounts, guest mode, multi-restaurant carts, interstate pricing/consent, and Hinglish/Telugu voice commands over `/api/chat` (including the `language` hint). `server/tests/multilingual.test.ts` covers the English / Hinglish / Telugu canonicaliser directly. In total: 47 tests across 7 suites.
+
+### 9. Multilingual Voice & Typed Commands (English · Hinglish · Telugu)
+
+```text
+Mic (browser Web Speech API)                    Typed text (any of the 3 languages)
+        │ final transcript + language chip                │
+        └──────────────► sendMessage(text, language) ◄───┘
+                                 │
+                                 ▼
+                 POST /api/chat  { message, history, last_dish_ids, language? }
+                                 │
+                                 ▼
+      understandMessage(message, language)  ── server/src/agent/multilingual.ts
+        • detect script (Telugu / Devanagari / Latin)
+        • transliterate Telugu & Devanagari to Latin (so "te-IN"/"hi-IN" transcripts match)
+        • deterministic phrase/word rules → English-like canonical command
+                                 │
+                                 ▼
+      parseUserIntent(canonical) + runGenieAgent  ── existing deterministic agent
+        → the same 14 MCP tools (cart, search, orders, preferences), same safety gates
+                                 │
+                                 ▼
+      optional Gemini reply polish (instructed to reply in Hinglish / Telugu when language ≠ en)
+```
+
+- **One command path for voice and typing.** The transcript is not handled by a separate "voice agent"; it enters the exact same `sendMessage` → `/api/chat` → intent → MCP pipeline. That is why spoken "add paneer biryani to cart" and typed "paneer biryani cart me dalo" produce the same tool calls and safety checks.
+- **Server-side canonicalisation, not prompt translation.** `multilingual.ts` is rule-based and deterministic (no extra LLM dependency), so it works identically in tests, offline, and on the live deployment. Telugu (Telugu script or romanised) and Hinglish (Devanagari or romanised) are converted into English-like commands before `parseUserIntent` runs. Gemini only paraphrases the verified reply draft; prices, dish names, warnings and confirmation tokens stay locked.
+- **Client-only speech capture.** `web/src/lib/useVoiceCommands.ts` wraps `SpeechRecognition`/`webkitSpeechRecognition` (no new dependency): language map (`en-IN`, `hi-IN`, `te-IN`), interim + final transcript display, 15-second cap, auto-submit on end, explicit Cancel, and friendly notices for permission denied / no mic / no speech / offline / unsupported browser / insecure context. Listening is cancelled when a request is busy, an overlay opens, the chat session changes, or the component unmounts. Audio never touches Twiggy servers — only the transcript does, as ordinary chat text.
+- **Guest privacy.** The voice language is React state for guests (no `localStorage` writes). Signed-in accounts persist their preferred voice language under `twiggy_voice_lang_v1_<accountId>` only.
+- **Limitations by platform.** The Web Speech API is not implemented in Firefox (the mic shows a notice and typing still works) and needs HTTPS or `localhost`. `hi-IN`/`te-IN` transcripts commonly arrive in Devanagari/Telugu script (handled) or romanised (also handled). Speech output (`speechSynthesis`) is intentionally not implemented.
 
 ---
 
@@ -196,5 +227,7 @@ Uses Server-Sent Events (SSE) with typed event frames:
 | **Email via Gmail SMTP (587 STARTTLS) or Resend** | Real verification/reset email works from both Vercel and Render without extra infrastructure | Gmail needs an app password and has sending limits; Resend with a verified domain is more reliable for production |
 | **Instant sign-in with email verification banner** | Reviewers can try the app immediately without waiting for an email; verification/reset links use single-use hashed tokens | Unverified accounts see a reminder banner and cannot recover a password until email is verified |
 | **Two deploy targets: Vercel serverless + Neon, Render Docker + Postgres** | Vercel gives zero-ops auto-deploy and CDN static hosting; Render gives a long-lived container with timers | Guest state is per instance on Vercel; Vercel function duration is capped at 60 s (`vercel.json`); behavior must be kept in sync across both |
+| **Browser Web Speech API + deterministic server canonicaliser** (instead of a cloud speech SDK or LLM translator) | Zero new dependencies, no audio leaves the browser to Twiggy, free, works in Chrome/Edge/Safari, and command meaning stays deterministic and testable | Browser support is uneven (no Firefox; needs HTTPS), recognition accuracy depends on the browser's speech service and the user's mic/accent; romanised variants are covered by rules rather than an open-ended language model |
+| **Voice replies polished by Gemini only when configured** | Keeps deterministic mode fully functional (all three languages still execute commands and reply in English) and limits LLM cost/latency to the optional polish step | In deterministic mode, Hinglish/Telugu voice commands get English reply text; truly native-language replies need `GEMINI_API_KEY` |
 
-**Known limitations (not implemented):** bonus features — voice ordering, Hinglish intent handling, group orders via shared link, and time-of-day/weather suggestions — are not implemented (plans in `PROJECT_BRIEF.md`). Google OAuth is coded but not configured on the live Vercel deployment. Orders are simulated (no payment gateway), and guest carts/orders are intentionally not persisted.
+**Known limitations (not implemented):** bonus features — speech output (TTS), group orders via shared link, and time-of-day/weather suggestions — are not implemented (plans in `PROJECT_BRIEF.md`). Voice input and Hinglish/Telugu/English commands are implemented. Google OAuth is coded but not configured on the live Vercel deployment. Orders are simulated (no payment gateway), and guest carts/orders are intentionally not persisted.

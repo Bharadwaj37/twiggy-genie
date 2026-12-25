@@ -9,6 +9,7 @@ import {
 } from "../lib/commerce.js";
 import { getLlmMode } from "../lib/config.js";
 import { store } from "../lib/store.js";
+import { understandMessage, type VoiceLanguage } from "./multilingual.js";
 import type {
   Allergen,
   CartView,
@@ -56,6 +57,8 @@ export type GenieEvent =
 export interface GenieContext {
   history?: Array<{ role: "user" | "assistant"; content: string }>;
   last_dish_ids?: string[];
+  /** Optional reply-language hint from the voice UI (en | hinglish | te). */
+  language?: VoiceLanguage;
 }
 
 export interface GenieRunResult {
@@ -589,7 +592,13 @@ export async function runGenieAgent(
     emit({ type: "cart", data: cart });
   }
 
-  const parsed = parseUserIntent(userMessage, (cart?.item_count ?? 0) > 0);
+  // English, Hinglish and Telugu commands are canonicalised into one English-like
+  // command string so voice and typed input trigger identical MCP actions.
+  const understood = understandMessage(userMessage, context.language);
+  const command = understood.canonical;
+  const replyLanguage: VoiceLanguage = context.language ?? understood.language;
+
+  const parsed = parseUserIntent(command, (cart?.item_count ?? 0) > 0);
   let reply = "";
 
   // Explicit "I proceed" resumes a paused interstate add-to-cart after the customer
@@ -597,7 +606,7 @@ export async function runGenieAgent(
   const pendingInterstate = pendingInterstateAdds.get(user.id);
   const userExplicitlyProceeds =
     /\b(i\s+proceed|proceed|go\s+ahead|add\s+it\s+anyway|yes[,\s!]+(?:please\s+)?proceed|confirm\s+interstate)\b/i.test(
-      userMessage.trim()
+      command.trim()
     );
 
   // Check if user is introducing themselves (e.g. "myself bharadwaj", "my name is ...")
@@ -624,7 +633,7 @@ export async function runGenieAgent(
     "ready",
     "confused",
   ]);
-  const nameIntroMatch = userMessage
+  const nameIntroMatch = command
     .trim()
     .match(/^(?:hi[,!\s]+|hello[,!\s]+|hey[,!\s]+)?(?:my\s*self|my\s+name\s+is|call\s+me|i\s+am|i'm)\s+([A-Za-z]{2,20}(?:\s+[A-Za-z]{2,20})?)[.!?\s]*$/i);
   const candidateName = nameIntroMatch?.[1]?.trim();
@@ -635,24 +644,24 @@ export async function runGenieAgent(
       .split(/\s+/)
       .some((w) => NON_NAME_WORDS.has(w));
   const askingOwnName = /^(?:what(?:'s|\s+is)\s+my\s+name|who\s+am\s+i)[?!.\s]*$/i.test(
-    userMessage.trim()
+    command.trim()
   );
 
   // Detect general food information questions (e.g. "what is biryani?", "is dosa healthy?", "tell me about jain food")
   const isFoodInfoQuestion =
     /\b(what\s+is|what\s+are|tell\s+me\s+about|explain|describe|how\s+(?:is|are|do)|ingredients|calories|nutrition|protein|healthy|benefits|difference\s+between|origin\s+of|meaning\s+of)\b/i.test(
-      userMessage
+      command
     ) &&
-    !/\b(order|buy|add\s+to\s+cart|checkout|deliver|under\s*₹?\d+)\b/i.test(userMessage);
+    !/\b(order|buy|add\s+to\s+cart|checkout|deliver|under\s*₹?\d+)\b/i.test(command);
 
   // Delivery-charge policy questions (answered authoritatively without an LLM
   // so the fees, thresholds and interstate warning are never misstated).
   const isDeliveryPolicyQuestion =
-    /\b(?:delivery|shipping|deliver(?:y|ed)?)\b/i.test(userMessage) &&
+    /\b(?:delivery|shipping|deliver(?:y|ed)?)\b/i.test(command) &&
     /\b(?:charge|charges|fee|fees|cost|costs|price|pricing|policy|rules|work|works|how\s+(?:does|do|is)|free|threshold|interstate|different\s+(?:state|city)|other\s+(?:state|city)|another\s+(?:state|city))\b/i.test(
-      userMessage
+      command
     ) &&
-    !/\b(?:order|checkout|cart|proceed|add\s+to)\b/i.test(userMessage);
+    !/\b(?:order|checkout|cart|proceed|add\s+to)\b/i.test(command);
 
   // Off-topic / non-food guard
   const hasFoodSignal =
@@ -661,10 +670,10 @@ export async function runGenieAgent(
     // An explicit cart/order verb is commerce intent even if the dish name is
     // not in our keyword list (e.g. "add rasmalai").
     /^\s*(?:add|order|remove|delete|drop|get\s+me|want|show\s+me|double|make\s+it)\b/i.test(
-      userMessage
+      command
     ) ||
     /\b(food|eat|hungry|meal|lunch|dinner|breakfast|snack|dish|dishes|menu|restaurant|restaurants|order|cart|delivery|spicy|mild|sweet|tasty|yummy|craving|diet|allerg|nutrition|calorie|protein|ingredient|recipe|biryani|dosa|paneer|chicken|rice|noodles|curry|pizza|burger|chaat|dessert|tea|coffee|drink|twiggy)\b/i.test(
-      userMessage
+      command
     );
   const isOffTopic =
     !isRealNameIntro &&
@@ -672,11 +681,11 @@ export async function runGenieAgent(
     !hasFoodSignal;
 
   // Check for explicit diet-switch request in chat (e.g. "switch to non-veg")
-  const switchDietMatch = userMessage.match(
+  const switchDietMatch = command.match(
     /\b(?:switch|change|set|update|make)\s+(?:my\s+)?(?:diet|profile|preference)?\s*(?:to|as)\s+(veg|vegetarian|jain|egg|eggetarian|non[\s-]?veg|nonveg)\b/i
   );
   // Check for direct dish ID (D0001) or ordinal pick ("pick #2", "add the second one", "select 1st")
-  const explicitDishIdMatch = userMessage.match(/\b(D\d{4})\b/i);
+  const explicitDishIdMatch = command.match(/\b(D\d{4})\b/i);
   const ordinalMap: Record<string, number> = {
     first: 1,
     "1st": 1,
@@ -689,13 +698,13 @@ export async function runGenieAgent(
     fifth: 5,
     "5th": 5,
   };
-  const ordinalMatch = userMessage.match(
+  const ordinalMatch = command.match(
     /\b(?:add|pick|select|order|get|choose)\s+(?:the\s+)?(first|1st|second|2nd|third|3rd|fourth|4th|fifth|5th|#?[1-6])\b/i
   );
   const cartQtyUpdateMatch =
     (cart?.item_count ?? 0) > 0 &&
     /^(?:make\s+it|change\s+quantity\s+to|set\s+to)\s+(two|three|four|five|2|3|4|5|\d{1,2})[!.?\s]*$/i.exec(
-      userMessage.trim()
+      command.trim()
     );
 
   // 2. Route intent safely through MCP tools
@@ -776,7 +785,7 @@ export async function runGenieAgent(
       `• **Multiple restaurants in one cart**: delivery is calculated separately for each restaurant and added together. The ₹${FREE_DELIVERY_THRESHOLD} waiver applies per restaurant, not to the whole cart.\n` +
       `• **GST**: 5% on the food subtotal.`;
   } else if (isFoodInfoQuestion) {
-    reply = await answerFoodInformation(userMessage, activeProfile);
+    reply = await answerFoodInformation(command, activeProfile, replyLanguage);
     if (parsed.query || parsed.cuisine) {
       const relatedRes = await callMcp<{ dishes: Dish[] }>(
         "search_dishes",
@@ -948,7 +957,7 @@ export async function runGenieAgent(
     }
   } else if (parsed.action === "clarify") {
     flags.asked_clarifying_question = true;
-    if ((cart?.item_count ?? 0) === 0 && /make\s+it|double|repeat|same/i.test(userMessage)) {
+    if ((cart?.item_count ?? 0) === 0 && /make\s+it|double|repeat|same/i.test(command)) {
       reply =
         `Your cart is currently empty, so I'm not sure which dish to double! ` +
         `Tell me what you're craving in **${activeProfile.city}** (for example, *"spicy veg dosa under ₹300"* or *"Jain lunch"*), and I'll filter safely for your **${activeProfile.diet.toUpperCase()}** profile` +
@@ -998,7 +1007,7 @@ export async function runGenieAgent(
       reply = `You haven't placed any orders yet. Want me to find something delicious in **${activeProfile.city}**?`;
     }
   } else if (parsed.action === "track_order") {
-    const idMatch = userMessage.match(/\b(TWG-[A-Z0-9]+)\b/i);
+    const idMatch = command.match(/\b(TWG-[A-Z0-9]+)\b/i);
     if (idMatch) {
       const stRes = await callMcp<{ order: Order }>(
         "get_order_status",
@@ -1203,7 +1212,7 @@ export async function runGenieAgent(
       (parsed.query && /\begg\b/i.test(parsed.query) && allExcluded.includes("egg")) ||
       (parsed.cuisine === "Chinese" && allExcluded.includes("soy"));
 
-    const dietConflict = detectDietConflict(userMessage, activeProfile.diet);
+    const dietConflict = detectDietConflict(command, activeProfile.diet);
 
     if (directConflict) {
       flags.refused_or_offered_alternative = true;
@@ -1253,7 +1262,7 @@ export async function runGenieAgent(
       dishes = altRes.data.dishes ?? [];
       emit({ type: "dishes", data: dishes });
       reply =
-        `I can't order that for you because your profile marks a **${conflictAllergen}** allergy, and standard **${userMessage.trim()}** dishes contain **${conflictAllergen}**.\n\n` +
+        `I can't order that for you because your profile marks a **${conflictAllergen}** allergy, and standard **${command.trim()}** dishes contain **${conflictAllergen}**.\n\n` +
         `Instead, here are **${dishes.length} strictly ${conflictAllergen}-free, ${activeProfile.diet.toUpperCase()}-safe alternatives** available right now in **${parsed.city ?? activeProfile.city}**:`;
     } else if (dietConflict) {
       flags.refused_or_offered_alternative = true;
@@ -1318,7 +1327,7 @@ export async function runGenieAgent(
       emit({ type: "dishes", data: dishes });
       reply =
         `Your saved preference is **${activeProfile.diet.toUpperCase()}**, so I haven't added anything to your cart — ` +
-        `here are the **${dietConflict}** options you asked for (*"${userMessage.trim()}"*).\n\n` +
+        `here are the **${dietConflict}** options you asked for (*"${command.trim()}"*).\n\n` +
         `To order any of these, click **Switch to ${suggestedDiet === "nonveg" ? "Non-Veg" : "Eggetarian"}** below first, or ask me for **${activeProfile.diet.toUpperCase()}** dishes instead.`;
     } else {
       // Standard constraint-rich dish discovery
@@ -1620,7 +1629,7 @@ export async function runGenieAgent(
   // Optional LLM polish layer when GEMINI_API_KEY is configured (keeps ALL safety facts intact!)
   if (getLlmMode() === "gemini" && !confirmation_quote?.requires_high_value_confirm) {
     try {
-      const llmReply = await polishReplyWithGemini(userMessage, activeProfile, reply, dishes);
+      const llmReply = await polishReplyWithGemini(userMessage, activeProfile, reply, dishes, replyLanguage);
       if (llmReply) reply = llmReply;
     } catch {
       // Gracefully keep verified deterministic reply on any API timeout/error
@@ -1657,22 +1666,36 @@ export async function runGenieAgent(
   return finalResult;
 }
 
+/** Extra instruction so the optional LLM polish layer replies in the spoken language. */
+function replyLanguageInstruction(language: VoiceLanguage): string {
+  if (language === "hinglish") {
+    return "Write the reply in natural Hinglish (Hindi in Latin script mixed with everyday English), while keeping dish names, prices (₹), ETA, order IDs and every warning accurate.";
+  }
+  if (language === "te") {
+    return "Write the reply in natural Telugu (Telugu script), using common English food words where helpful, while keeping dish names, prices (₹), ETA, order IDs and every warning accurate.";
+  }
+  return "";
+}
+
 async function polishReplyWithGemini(
   userMessage: string,
   profile: UserProfile,
   verifiedDraft: string,
-  dishes: Dish[]
+  dishes: Dish[],
+  language: VoiceLanguage = "en"
 ): Promise<string | null> {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) return null;
   const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
+  const languageInstruction = replyLanguageInstruction(language);
   const systemPrompt = [
     "You are Genie, Twiggy's friendly, concise Indian food-ordering assistant.",
     "Rewrite the verified draft response naturally in 1-3 crisp sentences.",
     "CRITICAL: Keep EVERY factual claim, dish name, price (₹), ETA, allergen refusal, high-value warning, security notice, and confirmation request strictly accurate. Never invent dishes, never drop warnings, and never say an order was placed unless the draft explicitly says it was placed.",
     `User profile: city=${profile.city}, diet=${profile.diet}, allergens=${profile.allergens.join(",") || "none"}.`,
+    ...(languageInstruction ? [languageInstruction] : []),
   ].join(" ");
 
   const resp = await fetch(url, {
@@ -1711,13 +1734,15 @@ async function polishReplyWithGemini(
 
 async function answerFoodInformation(
   question: string,
-  profile: UserProfile
+  profile: UserProfile,
+  language: VoiceLanguage = "en"
 ): Promise<string> {
   if (getLlmMode() === "gemini" && process.env.GEMINI_API_KEY) {
     try {
       const apiKey = process.env.GEMINI_API_KEY;
       const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const languageInstruction = replyLanguageInstruction(language);
       const resp = await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -1726,7 +1751,9 @@ async function answerFoodInformation(
           systemInstruction: {
             parts: [
               {
-                text: "You are Twiggy Genie, a knowledgeable food assistant AI. Answer the user's food, culinary, nutrition, diet, or ingredient question accurately and concisely in 2-4 helpful sentences.",
+                text:
+                  "You are Twiggy Genie, a knowledgeable food assistant AI. Answer the user's food, culinary, nutrition, diet, or ingredient question accurately and concisely in 2-4 helpful sentences." +
+                  (languageInstruction ? ` ${languageInstruction}` : ""),
               },
             ],
           },
