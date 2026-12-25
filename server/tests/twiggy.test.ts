@@ -163,6 +163,20 @@ describe("Twiggy MCP Server authentication & tools", () => {
 
     await mcpCall("clear_cart", {}, demoToken);
   });
+
+  it("returns JSON 404 for missing dish images and JS/CSS assets", async () => {
+    for (const assetPath of [
+      "/images/definitely-missing.webp",
+      "/assets/definitely-missing.js",
+      "/assets/definitely-missing.css",
+    ]) {
+      const res = await fetch(`${baseUrl}${assetPath}`);
+      assert.equal(res.status, 404, assetPath);
+      assert.match(res.headers.get("content-type") ?? "", /application\/json/, assetPath);
+      const body = (await res.json()) as { error?: string };
+      assert.equal(body.error, "Not found", assetPath);
+    }
+  });
 });
 
 describe("Genie discovery & safety behavior", () => {

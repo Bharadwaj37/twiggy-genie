@@ -36,7 +36,7 @@
 
 5. **40-Intent Eval Suite (M6) & Automated Tests**
    - End-to-end eval script (`server/src/eval/runEval.ts`) runs **all 40 intents** in `data/intents.json` over the live `/mcp` HTTP endpoint.
-   - Integration test suites (`server/tests/*.test.ts`, 47 tests across 7 suites) validate IDs, auth (`401`), closed-restaurant blocks, allergen guards, prompt-injection stripping, two-step confirmation tokens, idempotency, > ₹2,000 protection, accounts/sessions/email tokens, guest isolation, unlimited multi-restaurant cart stacking, distance-based interstate charges + explicit “I proceed” confirmation, and multilingual (English / Hinglish / Telugu) commands over `/api/chat`.
+   - Integration test suites (`server/tests/*.test.ts`, 48 tests across 7 suites) validate IDs, auth (`401`), closed-restaurant blocks, allergen guards, prompt-injection stripping, two-step confirmation tokens, idempotency, > ₹2,000 protection, accounts/sessions/email tokens, guest isolation, unlimited multi-restaurant cart stacking, distance-based interstate charges + explicit “I proceed” confirmation, and multilingual (English / Hinglish / Telugu) commands over `/api/chat`.
 
 ---
 
@@ -313,7 +313,7 @@ This repo also ships a Vercel setup: `vercel.json` + `api/index.js`. Vercel buil
 | Cart & pricing | Unlimited multi-restaurant cart; ₹29 per restaurant (free at ₹500+ per restaurant); interstate `max(₹99, round(road_km × ₹1.5))` never waived, with taste/hotness warning and explicit consent; 5% GST; rules shown on home, catalogue, cart, confirmation and chat | ✅ Done |
 | UI | Warm Editorial + Midnight Craving design, dark mode, mobile header parity (city, diet, catalogue, connect, theme, account), Back closes overlays | ✅ Done |
 | Imagery | 46 local WebP thumbnails mapped to all 3,000 dishes, lazy-loaded with local fallback; missing `/images/*` / `/assets/*` return JSON 404 | ✅ Done |
-| Quality | `npm run typecheck`, 47 automated tests (7 suites), `npm run build`, 40/40 intent eval over live HTTP `/mcp` | ✅ Passing |
+| Quality | `npm run typecheck`, 48 automated tests (7 suites), `npm run build`, 40/40 intent eval over live HTTP `/mcp` | ✅ Passing |
 | Deployment | Vercel serverless function (`api/index.js`, `vercel.json`) + Neon Postgres; Render Docker + Postgres blueprint | ✅ Done |
 | Voice | **Voice ordering — speech in**: mic button beside `+`, language chips, live transcript, auto-submit through `/api/chat`, graceful permission/unsupported errors; browser Web Speech API (Chrome/Edge/Safari, HTTPS) | ✅ Done (speech-out/TTS not included) |
 | Language | **Hinglish + Telugu + English commands** (typed and spoken): romanised & native-script canonicaliser in `server/src/agent/multilingual.ts`; reply-polish layer answers in the spoken language when Gemini is configured | ✅ Done |

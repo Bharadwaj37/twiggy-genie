@@ -219,15 +219,24 @@ export function createApp() {
 
   if (webDist) {
     app.use(express.static(webDist));
+  }
+
+  // Never answer a missing static asset (image, JS, CSS) with index.html or an
+  // HTML error page: browsers would try to decode HTML as an image and caching
+  // breaks. Registered even when webDist is absent because on Vercel the
+  // function receives missing /images/* and /assets/* through vercel.json
+  // rewrites after the CDN's filesystem check, and must return the same JSON 404
+  // as the self-hosted server.
+  app.get(
+    ["/images/{*splat}", "/assets/{*splat}"],
+    (_req: Request, res: Response) => {
+      res.status(404).json({ error: "Not found" });
+    }
+  );
+
+  if (webDist) {
     app.get("/{*splat}", (req: Request, res: Response) => {
-      if (
-        req.path.startsWith("/api/") ||
-        req.path.startsWith("/mcp") ||
-        // Never answer a missing static asset (image, JS, CSS) with index.html:
-        // browsers would try to decode HTML as an image and caching breaks.
-        req.path.startsWith("/images/") ||
-        req.path.startsWith("/assets/")
-      ) {
+      if (req.path.startsWith("/api/") || req.path.startsWith("/mcp")) {
         res.status(404).json({ error: "Not found" });
         return;
       }
