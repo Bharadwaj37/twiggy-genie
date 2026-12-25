@@ -7,7 +7,7 @@ import {
   INTERSTATE_MIN_FEE,
   INTERSTATE_RATE_PER_KM,
 } from "../lib/commerce.js";
-import { getLlmMode } from "../lib/config.js";
+import { getLlmMode, resolveGeminiModel } from "../lib/config.js";
 import { store } from "../lib/store.js";
 import { understandMessage, type VoiceLanguage } from "./multilingual.js";
 import type {
@@ -1686,7 +1686,7 @@ async function polishReplyWithGemini(
 ): Promise<string | null> {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) return null;
-  const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+  const model = resolveGeminiModel();
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
   const languageInstruction = replyLanguageInstruction(language);
@@ -1740,7 +1740,7 @@ async function answerFoodInformation(
   if (getLlmMode() === "gemini" && process.env.GEMINI_API_KEY) {
     try {
       const apiKey = process.env.GEMINI_API_KEY;
-      const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+      const model = resolveGeminiModel();
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
       const languageInstruction = replyLanguageInstruction(language);
       const resp = await fetch(url, {

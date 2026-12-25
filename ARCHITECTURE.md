@@ -177,7 +177,7 @@ Uses Server-Sent Events (SSE) with typed event frames:
 - `server/tests/twiggy.test.ts` uses Node's built-in test runner (`node --test`) to verify dataset integrity, all 8 neutralized injections, `401` auth enforcement, `R001`/`D0001` contract, closed restaurant `R013` rejection, confirmation gates, idempotent replay, and > ₹2,000 protection.
 - `server/tests/genie.test.ts` covers deterministic intent parsing (quantity, budget, ETA, allergens, restaurant refs) and centralized environment defaults without booting a server.
 - `server/src/eval/runEval.ts` boots an ephemeral server and executes all **40 intents** in `data/intents.json` end-to-end against `/mcp`, writing a structured `eval-report.json`.
-- `server/tests/auth.test.ts` covers accounts, guest mode, multi-restaurant carts, interstate pricing/consent, and Hinglish/Telugu voice commands over `/api/chat` (including the `language` hint). `server/tests/multilingual.test.ts` covers the English / Hinglish / Telugu canonicaliser directly. In total: 48 tests across 7 suites.
+- `server/tests/auth.test.ts` covers accounts, guest mode, multi-restaurant carts, interstate pricing/consent, and Hinglish/Telugu voice commands over `/api/chat` (including the `language` hint). `server/tests/multilingual.test.ts` covers the English / Hinglish / Telugu canonicaliser directly. In total: 50 tests across 7 suites.
 
 ### 9. Multilingual Voice & Typed Commands (English · Hinglish · Telugu)
 

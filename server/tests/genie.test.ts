@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { parseUserIntent } from "../src/agent/genie.js";
-import { getAllowedOrigins, getLlmMode } from "../src/lib/config.js";
+import { getAllowedOrigins, getLlmMode, resolveGeminiModel } from "../src/lib/config.js";
 
 describe("Genie intent parsing", () => {
   it("recognizes direct cart and checkout actions", () => {
@@ -76,6 +76,27 @@ describe("Environment configuration", () => {
         if (value === undefined) delete process.env[key];
         else process.env[key] = value;
       });
+    }
+  });
+
+  it("resolves retired Gemini model ids to the current default", () => {
+    const saved = process.env.GEMINI_MODEL;
+    try {
+      for (const retired of [
+        "gemini-2.5-flash",
+        "gemini-2.5-flash-lite",
+        "gemini-2.5-pro",
+      ]) {
+        process.env.GEMINI_MODEL = retired;
+        assert.equal(resolveGeminiModel(), "gemini-3.5-flash-lite", retired);
+      }
+      process.env.GEMINI_MODEL = "";
+      assert.equal(resolveGeminiModel(), "gemini-3.5-flash-lite");
+      process.env.GEMINI_MODEL = "gemini-3.1-flash-lite";
+      assert.equal(resolveGeminiModel(), "gemini-3.1-flash-lite");
+    } finally {
+      if (saved === undefined) delete process.env.GEMINI_MODEL;
+      else process.env.GEMINI_MODEL = saved;
     }
   });
 

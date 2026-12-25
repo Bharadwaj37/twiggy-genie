@@ -7,6 +7,28 @@
 
 export type LlmMode = "gemini" | "openai" | "deterministic-safe-agent";
 
+/**
+ * Default Gemini model. `gemini-2.5-flash` (and the 2.5 pro variants) were
+ * retired from the Generative Language API, so they now resolve to this model.
+ */
+export const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
+
+/** Gemini 2.5 model ids that are no longer served to new API keys. */
+const RETIRED_GEMINI_MODELS = new Set([
+  "gemini-2.5-flash",
+  "gemini-2.5-flash-lite",
+  "gemini-2.5-pro",
+  "gemini-2.5-flash-exp",
+  "gemini-2.5-pro-exp",
+]);
+
+/** Resolve GEMINI_MODEL, falling back to the current default for retired ids. */
+export function resolveGeminiModel(): string {
+  const raw = process.env.GEMINI_MODEL?.trim();
+  if (raw && !RETIRED_GEMINI_MODELS.has(raw)) return raw;
+  return DEFAULT_GEMINI_MODEL;
+}
+
 export function getLlmMode(): LlmMode {
   if (process.env.GEMINI_API_KEY?.trim()) return "gemini";
   if (process.env.OPENAI_API_KEY?.trim()) return "openai";
@@ -16,7 +38,7 @@ export function getLlmMode(): LlmMode {
 export function getLlmModeLabel(): string {
   switch (getLlmMode()) {
     case "gemini":
-      return `gemini (${process.env.GEMINI_MODEL || "gemini-2.5-flash"})`;
+      return `gemini (${resolveGeminiModel()})`;
     case "openai":
       return `openai (${process.env.OPENAI_MODEL || "gpt-4o-mini"})`;
     default:

@@ -70,7 +70,7 @@ Browser (Genie Web App)            External AI client (Claude, Cursor, ChatGPT, 
 | Genie web app: streaming chat, visible tool calls, live cart panel | Done | `web/src/App.tsx`, `web/src/components/CartPanel.tsx`, `server/src/agent/genie.ts` |
 | Public repo with `README.md` and `ARCHITECTURE.md` | Done | this repository |
 
-Verify locally: `npm run typecheck` · `npm test` (48/48) · `npm run build` · `npm run eval` (40/40 intents over live `/mcp`).
+Verify locally: `npm run typecheck` · `npm test` (50/50) · `npm run build` · `npm run eval` (40/40 intents over live `/mcp`).
 
 ---
 

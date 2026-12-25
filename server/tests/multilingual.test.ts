@@ -226,6 +226,17 @@ describe("Multilingual voice & typed commands", () => {
     assert.equal(intent("paneer biryani gadd to cart").wants_order, true);
   });
 
+  it("maps vague recommendations and help requests in all three languages", () => {
+    assert.equal(canonicalizeCommand("kuch accha dikhao"), "anything");
+    assert.equal(canonicalizeCommand("aaj kya accha hai"), "anything");
+    assert.equal(canonicalizeCommand("kya recommend karoge"), "anything");
+    assert.equal(canonicalizeCommand("kya batao kuch accha hai"), "anything");
+    assert.equal(canonicalizeCommand("kya batao"), "anything");
+    assert.equal(canonicalizeCommand("నాకు సహాయం కావాలి"), "help");
+    assert.equal(canonicalizeCommand("sahayam kavali"), "help");
+    assert.equal(canonicalizeCommand("kya help chahiye"), "help");
+  });
+
   it("understands romanised Telugu voice commands", () => {
     const add = intent("paneer biryani cart lo veyandi");
     assert.equal(add.query, "paneer biryani");

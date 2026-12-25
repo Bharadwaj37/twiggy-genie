@@ -29,6 +29,8 @@ before(async () => {
   // send real email or depend on a provider being configured.
   delete process.env.GMAIL_USER;
   delete process.env.GMAIL_APP_PASSWORD;
+  delete process.env.GEMINI_API_KEY;
+  delete process.env.GEMINI_MODEL;
   delete process.env.SMTP_HOST;
   delete process.env.SMTP_USER;
   delete process.env.SMTP_PASS;

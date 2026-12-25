@@ -252,12 +252,27 @@ function applyEarlyRules(input: string): string | null {
   ) {
     return "hello";
   }
+  // Help requests in English / Hinglish / Telugu (Telugu script is transliterated
+  // before this point, so "సహాయం" arrives as "sahayan" / "sahaya").
   if (
-    /^(?:help|madad|madad\s+karo|madad\s+kijiye|sahayam|sahaayam|sahayam\s+cheyandi|help\s+cheyandi|help\s+karo)[!.?\s]*$/i.test(
+    /^(?:(?:naaku|naku|mujhe|me)\s+)?(?:help|madad|madad\s+karo|madad\s+kijiye|sahayam|sahaayam|sahayam\s+cheyandi|help\s+cheyandi|help\s+karo|help\s+chahiye|kya\s+help|kya\s+chahiye|sahayam\s+kavali)[!.?\s]*$/i.test(
+      t
+    ) ||
+    /^(?:naaku|naku|mujhe|me)\s+(?:sahayan|sahaya)\b/i.test(t) ||
+    /^(?:sahayan|sahaya)\b/i.test(t) ||
+    /^kya\s+help\b/i.test(t)
+  ) {
+    return "help";
+  }
+
+  // Vague recommendations: "kuch accha dikhao", "aaj kya accha hai",
+  // "kya recommend karoge", "kya batao kuch accha hai", "kya batao".
+  if (
+    /^(?:aaj\s+)?(?:kuch\s+(?:accha|acha|achha|achchha|achhaa|badhiya|badiya)|kya\s+(?:recommend|batao|accha|kya\s+accha))\b/i.test(
       t
     )
   ) {
-    return "help";
+    return "anything";
   }
 
   // Vague / hungry / no-dish ordering.

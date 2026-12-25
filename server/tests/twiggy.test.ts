@@ -31,6 +31,11 @@ async function mcpCall(name: string, args: Record<string, unknown> = {}, token?:
 }
 
 before(async () => {
+  // Keep the server tests deterministic: never load the local .env Gemini key
+  // (loadEnv runs at import; the key would turn deterministic replies into
+  // live Gemini polish, breaking reply-text assertions).
+  delete process.env.GEMINI_API_KEY;
+  delete process.env.GEMINI_MODEL;
   const app = createApp();
   server = await new Promise((resolve) => {
     const s = app.listen(0, "127.0.0.1", () => resolve(s));
