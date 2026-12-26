@@ -90,8 +90,8 @@ Tap the **mic button beside the `+` symbol** in the chat composer, choose a lang
 | Language | Recognition | Example spoken commands |
 |----------|-------------|------------------------|
 | **English** | `en-IN` | “add paneer biryani to cart” · “remove masala dosa from cart” · “show my cart” · “order from Spice House 7, whatever they recommend” · “switch to non-veg” · “delivery charges to another state?” |
-| **Hinglish** (Hindi in Latin script or Devanagari) | `hi-IN` | “paneer biryani cart me dalo” · “mera cart dikhao” · “masala dosa cart se hatao” · “spicy veg under 300 dikhao” · “veg diet pe switch karo” · “haan proceed karo” · “pichhle order dikhao” · “mera order kidhar hai” · “delivery kitne ka hai” |
-| **Telugu** (Telugu script or romanised) | `te-IN` | “పనీర్ బిర్యానీ కార్ట్‌లో వేయండి” · “నా కార్ట్ చూపించండి” · “మసాలా దోస కార్ట్ నుండి తీసేయండి” · “పనీర్ బిర్యానీ తీసేయండి” · “paneer biryani cart lo veyandi” · “naa cart chupandi” · “rendu cheyandi” |
+| **Hinglish** (Hindi in Latin script or Devanagari) | `hi-IN` | “paneer biryani cart me dalo” · “mera cart dikhao” · “masala dosa cart se hatao” · “spicy veg under 300 dikhao” · “veg diet pe switch karo” · “haan proceed karo” · “pichhle order dikhao” · “mera order kidhar hai” · “delivery kitne ka hai” · “kuch accha dikhao” · “kya recommend karoge” |
+| **Telugu** (Telugu script or romanised) | `te-IN` | “పనీర్ బిర్యానీ కార్ట్‌లో వేయండి” · “నా కార్ట్ చూపించండి” · “మసాలా దోస కార్ట్ నుండి తీసేయండి” · “పనీర్ బిర్యానీ తీసేయండి” · “paneer biryani cart lo veyandi” · “naa cart chupandi” · “rendu cheyandi” · “నాకు సహాయం కావాలి” |
 
 How it works:
 

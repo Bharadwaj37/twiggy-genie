@@ -167,6 +167,7 @@ Uses Server-Sent Events (SSE) with typed event frames:
 - `done` — completion flags used by the automated eval suite
 
 ### 6. Hybrid Reliability Strategy (Zero-Downtime Live Demo)
+- The default Gemini model is `gemini-3.5-flash-lite`; retired `gemini-2.5-*` ids in `GEMINI_MODEL` fall back to it (the 2.5 models are no longer served by the Generative Language API).
 - If `GEMINI_API_KEY` is configured, Genie uses Gemini to polish responses naturally while keeping verified MCP facts, prices, refusals, and confirmation requirements locked.
 - If no API key is configured (or an upstream LLM times out), Genie runs its deterministic intent-parsing + live MCP execution agent, ensuring the deployed demo stays fast, deterministic, and cost-free.
 
